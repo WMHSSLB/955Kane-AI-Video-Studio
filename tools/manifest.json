@@ -32,16 +32,28 @@
     "ffplay": "ffmpeg"
   },
   "nodePackages": [
-    "react",
-    "react-dom",
     "remotion",
     "@remotion/cli",
     "@remotion/renderer",
+    "react",
+    "react-dom",
     "typescript",
-    "sharp",
+    "@types/react",
+    "@types/react-dom",
+    "@remotion/media",
+    "@remotion/transitions",
+    "@remotion/captions",
+    "@remotion/paths",
+    "@remotion/shapes",
+    "@remotion/motion-blur",
+    "@remotion/noise",
+    "@remotion/lottie",
     "three",
-    "gsap",
-    "canvas"
+    "@react-three/fiber",
+    "@remotion/three",
+    "sharp",
+    "canvas",
+    "gsap"
   ],
   "pythonPackages": [
     "faster_whisper",

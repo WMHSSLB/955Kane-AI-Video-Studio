@@ -377,6 +377,7 @@ P/review 存抽帧与报告，M/10-review 分列技术结论、导演结论和�
 ├── .env                                              [本地] 私有环境变量和凭据
 ├── LICENSE                                           [提交] MIT 开源许可证
 ├── CONTRIBUTING.md                                   [提交] 贡献与发布边界
+├── QUICKSTART.md                                     [提交] 快速开始与首期样片制作指令
 ├── GIT.md                                            [提交] 提交范围、分支与发版规则
 ├── config/                                           [提交] 全局配置
 │   ├── README.md                                     [提交] 全局配置说明与导航

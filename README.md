@@ -2,6 +2,8 @@
 
 独立使用自己的角色、声音和口播。先查看[本机偏好模板](knowledge/creator.md)，素材按本期放入 projects 下的 input。若要贡献制作方法，请先读[贡献与发布边界](CONTRIBUTING.md)。本仓库以 [MIT 许可证](LICENSE) 发布。用户自备素材和第三方资源按各自授权使用。
 
+**[快速开始：从口播稿到第一版样片](QUICKSTART.md)**　内含可直接复制的制作指令。
+
 **[完整制作手册 · GitHub 阅读版](GUIDE.md)　｜　[离线网页版](GUIDE.html)**
 
 手册包含完整出片流程图、十个专业模块全文、现有与未来目录树、逐项用途及 Git 提交策略。下载后可双击 GUIDE.html。

@@ -35,7 +35,8 @@ def find(name, folder, local):
 def inventory():
     spec = load(TOOLS / "manifest.json")
     path = ROOT / "config/local.json"
-    local = load(path).get("commands", {}) if path.exists() else {}
+    settings = load(path) if path.exists() else {}
+    local = settings.get("commands", {})
     rows = []
 
     def add(name, status, detail):
@@ -64,20 +65,39 @@ def inventory():
 
     projects = sorted(p for p in (ROOT/"projects").iterdir() if p.is_dir())
     if not projects:
-        add("项目依赖", "未立项", "跳过 Node 工程与项目虚拟环境")
+        add("本期依赖", "未立项", "无需为工作区预装任何 Node 包或 Python 扩展")
+    targets = []
     for project in projects:
-        locations = [project/"animation/remotion", project/"animation"]
-        for pkg in spec["nodePackages"]:
-            paths = [d/"node_modules"/pkg/"package.json" for d in locations]
-            found = next((p for p in paths if p.is_file()), None)
-            if found:
+        roots = [project/"animation/remotion", project/"animation"]
+        found = [d for d in roots if (d/"package.json").is_file()]
+        if not found:
+            add(project.name, "未发现 Node 工程", "不推断需要 Node 依赖")
+        targets.extend(found)
+    targets.extend((ROOT/d).resolve() for d in settings.get("nodeProjects", []))
+    for d in dict.fromkeys(targets):
+        label = d.name
+        try:
+            package = load(d/"package.json")
+            direct = {**package.get("dependencies", {}), **package.get("devDependencies", {})}
+        except (OSError, ValueError, TypeError, AttributeError):
+            add(label, "无法核对", f"检查登记路径与 package.json 格式：{d}")
+            continue
+        locks = [f for f in ("package-lock.json","pnpm-lock.yaml","yarn.lock","bun.lock") if (d/f).is_file()]
+        add(label, "工程清单", f"{d} · {', '.join(locks) or '未识别锁文件'}")
+        for pkg in dict.fromkeys([*direct, *spec["nodePackages"]]):
+            if not pkg or any(part in ("", ".", "..") for part in pkg.split("/")) or ":" in pkg or chr(92) in pkg:
+                continue
+            installed = d/"node_modules"/pkg/"package.json"
+            declared = pkg in direct
+            if installed.is_file():
                 try:
-                    version = load(found).get("version", "版本未知")
+                    version = load(installed).get("version", "未知")
                 except (ValueError, OSError, AttributeError):
-                    version = "清单无法读取"
-                add(f"{project.name} / {pkg}", "找到待验证", f"{version} · {found}")
-            else:
-                add(f"{project.name} / {pkg}", "未找到", "按实际工程技术选择")
+                    version = "无法读取"
+                add(f"{label} / {pkg}", "已声明，找到待验证" if declared else "未直接声明，已找到",
+                    f"{version} · " + (f"清单要求 {direct[pkg]}" if declared else "可能为间接依赖，先核对依赖链"))
+            elif declared:
+                add(f"{label} / {pkg}", "已声明，待核对", "本层未找到，先核对工作区解析、包管理器和实际任务")
     groups = [("当前解释器", [Path(x) for x in sys.path if Path(x).name in ("site-packages", "dist-packages")])]
     for project in projects:
         base = project/".venv"
@@ -85,7 +105,7 @@ def inventory():
     for label, locations in groups:
         for pkg in spec["pythonPackages"]:
             found = next((d/pkg for d in locations if (d/pkg/"__init__.py").is_file()), None)
-            add(f"{label} / {pkg}", "找到待验证" if found else "未找到", found or "仅检查包目录")
+            add(f"{label} / {pkg}", "找到待验证" if found else "未检出可选包", found or "只在调用对应 Python 脚本时核对")
     fonts = [TOOLS/"fonts/app/SourceHanSansSC-Regular.otf"]
     if WIN and os.environ.get("WINDIR"):
         fonts.append(Path(os.environ["WINDIR"])/"Fonts/msyh.ttc")
@@ -98,7 +118,7 @@ def inventory():
         add(name, "未实测", note)
     return "\n".join(["# 本机能力检查", "", datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
                       f"{platform.system()} {platform.machine()} · 脚本解释器 {sys.executable}", "",
-                      "版本检查仅证明命令可启动。未找到不代表整台电脑缺失。", "",
+                      "本报告是能力盘点，不是安装清单。版本检查只证明命令可启动。未找到不表示本期需要。", "",
                       "| 工具 | 状态 | 证据与范围 |", "|---|---|---|", *rows, "",
                       "[工具说明](../../tools/README.md)", ""])
 
