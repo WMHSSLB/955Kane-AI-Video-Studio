@@ -1,4 +1,4 @@
-# AI Video Studio Community · 制作手册
+# 955Kane AI Video Studio · 制作手册
 
 从收到口播到交付，按顺序读主线，遇到退回条件就回对应环节。M 代表本期 modules 目录，P 代表同名 projects 目录。
 
@@ -365,7 +365,7 @@ P/review 存抽帧与报告，M/10-review 分列技术结论、导演结论和�
 日期目录仅在正式立项时成对生成。其下十个模块和十个生产目录各带 README.md。更深的工作目录和独立工具按需建立，尖括号表示占位名称。单期记录和生产文件要另行备份。
 
 ~~~text
-AI-Video-Studio/
+955Kane-AI-Video-Studio/
 ├── README.md                                         [提交] 系统首页与启动命令
 ├── GUIDE.md                                          [提交] 完整制作手册，适合 GitHub 阅读
 ├── GUIDE.html                                        [提交] 单文件离线手册，可点击跳转

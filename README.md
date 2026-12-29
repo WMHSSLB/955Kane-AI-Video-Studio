@@ -1,4 +1,4 @@
-# AI Video Studio Community · v0.1.0 · 预发布
+# 955Kane AI Video Studio · v0.1.0 · 预发布
 
 独立使用自己的角色、声音和口播。先查看[本机偏好模板](knowledge/creator.md)，素材按本期放入 projects 下的 input。若要贡献制作方法，请先读[贡献与发布边界](CONTRIBUTING.md)。本仓库以 [MIT 许可证](LICENSE) 发布。用户自备素材和第三方资源按各自授权使用。
 
@@ -9,6 +9,11 @@
 从口播稿和素材开始制作中文动画视频。仓库保存可迁移的制作方法、创作偏好、获准分享的案例和工具。空白版不含项目、预置角色、生成模型或成片。管理脚本负责检查和立项，实际制作由 AI 配合可用工具完成。
 
 ## 第一次拉取
+
+~~~sh
+git clone https://github.com/WMHSSLB/955Kane-AI-Video-Studio.git
+cd 955Kane-AI-Video-Studio
+~~~
 
 在仓库根目录打开终端。管理命令只需 Python 3.9+ 标准库，macOS 或 Linux 可将 python 换成 python3。先确认仓库和本地程序来源可信。
 

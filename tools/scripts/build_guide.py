@@ -162,7 +162,7 @@ def width(s):
 legend="提交＝本版跟踪　预留＝未来验证后可提交　筛选＝默认忽略，获授权并审查后逐项放行　本地＝不提交"
 explain="日期目录仅在正式立项时成对生成。其下十个模块和十个生产目录各带 README.md。更深的工作目录和独立工具按需建立，尖括号表示占位名称。单期记录和生产文件要另行备份。"
 intro="从收到口播到交付，按顺序读主线，遇到退回条件就回对应环节。M 代表本期 modules 目录，P 代表同名 projects 目录。"
-title="AI Video Studio Community · 制作手册"
+title="955Kane AI Video Studio · 制作手册"
 md=[f"# {title}",intro,"[系统首页](README.md) · [制作路线原文](workflows/production.md) · [模块索引](workflows/modules/README.md) · [提交规则](.gitignore)","## 一　完整出片流程图","~~~text"]
 md[-1:] = ["""~~~mermaid
 flowchart TD
@@ -211,15 +211,15 @@ md.append(chr(10).join(diagram))
 md+=["~~~","## 二　十个专业模块全文","每个模块的实际产物存入 P，对应决策写入 M。只有明确立项才生成这些本地目录。"]
 for key,(path,name,body) in modules.items():
     md.extend([re.sub("^#", "###", body, flags=re.M),f"[查看 {name} 原文]({path})"])
-md.extend(["## 三　完整目录树与 Git 提交范围",legend,explain,"~~~text","AI-Video-Studio/"])
+md.extend(["## 三　完整目录树与 Git 提交范围",legend,explain,"~~~text","955Kane-AI-Video-Studio/"])
 md+= [chr(10).join(a+" "*max(1,54-width(a))+"["+b+"] "+c for a,b,c,_ in listing),"~~~","第三方工具内部文件随发行包变化。保持 Git 暂存清单与授权范围一致。忽略规则不会自动撤回此前跟踪的文件。"]
 e=html.escape
-web=['''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Video Studio Community · 制作手册</title>
+web=['''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>955Kane AI Video Studio · 制作手册</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f6;color:#172e39;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif}
 header{background:#102d37;color:white;padding:36px 6vw}header p{margin:4px 0;color:#b4e6db}h1{font-size:clamp(26px,4vw,42px);margin:6px 0}nav{display:flex;position:sticky;top:0;background:white;z-index:2;border-bottom:1px solid #ddd;padding:12px 5vw;gap:4vw}a{color:#07665c;text-decoration:none;font-weight:600}a:hover{text-decoration:underline}main{max-width:1060px;margin:auto;padding:0 18px 64px}section,article{scroll-margin-top:88px}section{margin-top:36px}article,.step{background:white;padding:18px 24px;border-radius:10px;border:1px solid #dce6e4}article{margin:18px 0}h3,h4,p{margin:6px 0}h4{color:#09695f;margin-top:16px}h3{font-size:20px}b{color:#087363;margin-right:14px}aside{background:#fff3db;color:#805113;padding:8px 14px;margin-top:10px;border-radius:6px}.down{text-align:center;color:#087363;font-size:22px}.jump{display:flex;flex-wrap:wrap;gap:8px 20px}.scroll{overflow:auto;background:white;border-radius:10px;margin-top:18px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 12px;text-align:left;border-bottom:1px solid #e8efee}td:first-child{white-space:pre;font-family:Consolas,monospace}td:nth-child(2){white-space:nowrap;font-weight:bold}td:last-child{min-width:220px}.提交{color:#06715a}.本地{color:#aa3c33}.筛选{color:#935d00}.预留{color:#315db2}tr.group{background:#e2f2ee;font-weight:bold}
 @media(max-width:600px){nav{font-size:14px;gap:0;justify-content:space-between}article,.step{padding:12px}h3{font-size:17px}}@media print{nav{position:static}.scroll{overflow:visible}article,.step{break-inside:avoid}table{font-size:10px}}
-</style><header><p>AI VIDEO STUDIO　 /　 制作手册</p><h1>从口播稿到交付</h1><p>12 个流程节点　·　10 个专业模块　·　9 个工作区</p></header>
+</style><header><p>955Kane AI Video Studio　 /　 制作手册</p><h1>从口播稿到交付</h1><p>12 个流程节点　·　10 个专业模块　·　9 个工作区</p></header>
 <nav><a href="#flow">出片流程图</a><a href="#modules">十模块全文</a><a href="#tree">目录树与提交规则</a></nav>
 <main><section id="flow"><h2>01　完整出片流程图</h2>''',f'<p>{intro}</p>']
 def flow_diagram():
@@ -306,12 +306,12 @@ for k,(_,_,body) in modules.items():
             tag="h3" if line.startswith("# ") else "h4" if line.startswith("## ") else "p"
             web.append(f'<{tag}>{e(line.lstrip("# "))}</{tag}>')
     web.append('</article>')
-web.append(f'</section><section id="tree"><h2>03　完整目录树与 Git 提交范围</h2><p>{legend}</p><p>{explain}</p><div class="scroll"><table><tr><th>AI-Video-Studio/</th><th>Git</th><th>用途</th></tr>')
+web.append(f'</section><section id="tree"><h2>03　完整目录树与 Git 提交范围</h2><p>{legend}</p><p>{explain}</p><div class="scroll"><table><tr><th>955Kane-AI-Video-Studio/</th><th>Git</th><th>用途</th></tr>')
 for a,b,c,d in listing:
     group="group" if "/" not in d and d in directories else ""
     web.append(f'<tr class="{group}"><td>{e(a)}</td><td class="{b}">{b}</td><td>{e(c)}</td></tr>')
 web.append('</table></div></section></main></html>')
-for file, content in [("GUIDE.md",(chr(10)*2).join(md).replace("~~~text"+chr(10)*2,"~~~text"+chr(10)).replace("AI-Video-Studio/"+chr(10)*2,"AI-Video-Studio/"+chr(10))),("GUIDE.html",chr(10).join(web))]:
+for file, content in [("GUIDE.md",(chr(10)*2).join(md).replace("~~~text"+chr(10)*2,"~~~text"+chr(10)).replace("955Kane-AI-Video-Studio/"+chr(10)*2,"955Kane-AI-Video-Studio/"+chr(10))),("GUIDE.html",chr(10).join(web))]:
     data=(content+chr(10)).encode()
     if "--check" in sys.argv:
         if (root/file).read_bytes()!=data:

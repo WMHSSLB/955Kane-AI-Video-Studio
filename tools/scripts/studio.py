@@ -1,4 +1,4 @@
-"""Offline project manager for AI Video Studio."""
+"""Offline project manager for 955Kane AI Video Studio."""
 import argparse
 import datetime
 import json
