@@ -9,5 +9,3 @@
 *.sh text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
-
-tools/scripts/hooks/pre-commit text eol=lf

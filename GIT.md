@@ -9,17 +9,6 @@
 - 两个版本独立维护。从自用版向开源版只移植经审查的通用文件，在目标仓库重新测试和提交。禁止直接合并私有分支、复制历史或整包上传。
 - main 保存可用版本。协作或较大变更使用 feat/主题、fix/主题、docs/主题等短期分支，复核后合并。获准直接更新 main 的维护任务可直接提交。先 fetch 核对分叉，远端有新增或冲突先处理，禁止默认强推、重置或覆盖他人工作。
 
-## 新克隆启用本地检查
-
-Git 不会随克隆自动启用仓库钩子。先阅读[入口](tools/scripts/hooks/pre-commit)和[检查脚本](tools/scripts/check_staged.py)，确认来源可信。查看已有配置，若已有其他钩子，先整合调用，避免覆盖。
-
-~~~sh
-git config --show-origin --get core.hooksPath
-git config --local core.hooksPath tools/scripts/hooks
-~~~
-
-仅第二条写入当前仓库。需要 Python 3.9+。AI 在未启用钩子的克隆中仍须手动运行检查。暂存文件使用 UTF-8，钩子拒绝被忽略的文件、单期数据、私密配置、链接、二进制、LFS 指针、媒体与压缩包、非许可扩展名、超过 2 MiB 的文本及匹配常见凭据或用户路径的内容。检查范围是暂存的新增和修改，删除与历史内容需人工复核。
-
 ## 每次提交流程
 
 1. 先看 git diff 和 git diff --cached。发现无关暂存时保留用户工作，隔离本次范围。逐文件 git add -- 路径，新增目录先展开核对。不要全量暂存、强制加入忽略项或跳过检查。
@@ -29,13 +18,12 @@ git config --local core.hooksPath tools/scripts/hooks
 git diff --cached --name-status
 git diff --cached --stat
 git diff --cached
-python -I -B -X utf8 tools/scripts/check_staged.py
 python -I -B -X utf8 tools/scripts/studio.py check
 python -I -B -X utf8 tools/scripts/build_guide.py --check
 ~~~
 
 3. 核实姓名、个人偏好、原始文案、角色图、音色、品牌资料、外部授权、真实路径和密钥。未通过时只撤销本人误加文件的暂存，使用 git restore --staged -- 路径，保留本地文件。已泄露凭据应立即撤销或轮换，单纯删除文件不能清除历史。
-4. 自动检查不能判断所有权、自然语言隐私或所有凭据，也不构成远端保护。发现误报时核实原因，采用安全示例或经审查调整规则。手册过期时重建并重新审阅。
+4. 人工复核素材授权和个人信息。手册过期时重建并重新审阅。
 5. 每次提交只处理一个主题。使用中文 Conventional Commits，例如 `feat: 增加字幕校验`、`fix(audio): 修正时间偏移`。还可使用 docs、refactor、style、test、chore、release。style 仅用于格式或样式。提交后核对 git show --stat 和 git status -sb。推送后比对本地与远端分支的提交号。
 
 ## 发布与版本

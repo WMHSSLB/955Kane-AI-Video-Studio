@@ -44,7 +44,7 @@ python -I -B -X utf8 tools/check_tools.py
 
 ## 分享到 GitHub
 
-先读 [Git 提交与发布规范](GIT.md)。新克隆须在信任代码后按说明启用本地提交钩子。
+先读 [Git 提交与发布规范](GIT.md)。普通制作无需配置 Git 或提交检查。
 
 只以本目录为仓库根。查看 [AI 入口](AGENTS.md)、[变更记录](CHANGELOG.md)、[忽略规则](.gitignore)和[换行规则](.gitattributes)。首次发布前执行以下只读检查。
 

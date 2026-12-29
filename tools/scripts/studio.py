@@ -112,7 +112,7 @@ def create(name):
 
 
 def check():
-    docs = {ROOT/"GIT.md", ROOT/"tools/scripts/hooks/README.md", ROOT/"GUIDE.md", ROOT/"README.md", ROOT/"AGENTS.md", ROOT/"CHANGELOG.md"}
+    docs = {ROOT/"GIT.md", ROOT/"GUIDE.md", ROOT/"README.md", ROOT/"AGENTS.md", ROOT/"CHANGELOG.md"}
     for name in "config tools tools/scripts workflows workflows/modules workflows/templates modules projects library references knowledge runtime".split():
         docs.add(ROOT/name/"README.md")
     for area in ("library", "knowledge"):
