@@ -1,0 +1,51 @@
+{
+  "commands": {
+    "node": [
+      "node",
+      "--version"
+    ],
+    "npm": [
+      "node",
+      "--version"
+    ],
+    "python": [
+      "python",
+      "--version"
+    ],
+    "git": [
+      "git",
+      "--version"
+    ],
+    "ffmpeg": [
+      "ffmpeg",
+      "-version"
+    ],
+    "ffprobe": [
+      "ffmpeg",
+      "-version"
+    ]
+  },
+  "apps": {
+    "chrome": "browser",
+    "msedge": "browser",
+    "blender": "blender",
+    "ffplay": "ffmpeg"
+  },
+  "nodePackages": [
+    "react",
+    "react-dom",
+    "remotion",
+    "@remotion/cli",
+    "@remotion/renderer",
+    "typescript",
+    "sharp",
+    "three",
+    "gsap",
+    "canvas"
+  ],
+  "pythonPackages": [
+    "faster_whisper",
+    "numpy",
+    "PIL"
+  ]
+}

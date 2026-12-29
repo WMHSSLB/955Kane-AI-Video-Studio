@@ -1,0 +1,33 @@
+{
+  "modules": [
+    "01-assets",
+    "02-script",
+    "03-voice",
+    "04-director",
+    "05-storyboard",
+    "06-art",
+    "07-animation",
+    "08-sound",
+    "09-composition",
+    "10-review"
+  ],
+  "projects": {
+    "input": "原始输入，保留原件",
+    "script": "正式文案与导演台本",
+    "audio": "人声、时间轴、字幕和声音分轨",
+    "concepts": "候选创意的视觉产物",
+    "storyboard": "分镜、关键画面与动态预演",
+    "artwork": "美术源文件、姿态和分层素材",
+    "animation": "动画、镜头及合成工程",
+    "samples": "动作测试和可观看样片",
+    "review": "抽帧、对比与复测证据",
+    "output": "正式交付版本"
+  },
+  "trial": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "seconds": 10,
+    "variants": 3
+  }
+}
