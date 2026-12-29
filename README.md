@@ -1,6 +1,6 @@
-# AI Video Studio Community · 开源准备版
+# AI Video Studio Community · v0.1.0 · 预发布
 
-独立使用自己的角色、声音和口播。先查看[本机偏好模板](knowledge/creator.md)，素材按本期放入 projects 下的 input。若要贡献制作方法，请先读[贡献与发布边界](CONTRIBUTING.md)。当前未指定开源许可证，发布前需由权利人确认。
+独立使用自己的角色、声音和口播。先查看[本机偏好模板](knowledge/creator.md)，素材按本期放入 projects 下的 input。若要贡献制作方法，请先读[贡献与发布边界](CONTRIBUTING.md)。本仓库以 [MIT 许可证](LICENSE) 发布。用户自备素材和第三方资源按各自授权使用。
 
 **[完整制作手册 · GitHub 阅读版](GUIDE.md)　｜　[离线网页版](GUIDE.html)**
 

@@ -59,6 +59,7 @@ for path, note in [
     add(path,note)
 add(".git/","本地版本历史与索引","本地")
 add(".env","私有环境变量和凭据","本地")
+add("LICENSE","MIT 开源许可证")
 add("CONTRIBUTING.md","贡献与发布边界")
 folder("config","全局配置")
 add("config/studio.json","模块顺序、项目子目录与试片建议")

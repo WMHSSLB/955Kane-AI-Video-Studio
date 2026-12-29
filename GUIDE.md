@@ -375,6 +375,7 @@ AI-Video-Studio/
 ├── .gitattributes                                    [提交] 文件换行规范
 ├── .git/                                             [本地] 本地版本历史与索引
 ├── .env                                              [本地] 私有环境变量和凭据
+├── LICENSE                                           [提交] MIT 开源许可证
 ├── CONTRIBUTING.md                                   [提交] 贡献与发布边界
 ├── config/                                           [提交] 全局配置
 │   ├── README.md                                     [提交] 全局配置说明与导航
