@@ -14,6 +14,10 @@ python -I -B -X utf8 tools/scripts/studio.py new 项目名
 
 修改结构时先调整 config/studio.json，再验证两份模板及模块文件。新增自动化脚本时在此登记依赖、输入输出、失败行为和测试办法。不得把未实现的制作功能标为可用。
 
+## Git 检查
+
+[检查脚本](check_staged.py) 读取 Git 暂存的文件内容。[钩子](hooks/README.md) 负责在提交时调用。启用方法、范围及限制见 [GIT.md](../../GIT.md)。
+
 ## 制作手册
 
 [build_guide.py](build_guide.py) 从十个专业模块原文、结构配置和脚本内的公开目录清单生成根目录 GUIDE.md 与 GUIDE.html。流程节点或文件职责变更时同步维护清单。不会扫描本机项目或写入私有目录名。

@@ -57,3 +57,10 @@ Thumbs.db
 *.blend
 *.onnx
 *.safetensors
+
+*.pfx
+*.p12
+*.kdbx
+*.sqlite
+secrets.json
+credentials.json

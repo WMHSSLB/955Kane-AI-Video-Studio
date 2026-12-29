@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+for cmd in python3 python; do
+    if "$cmd" -I -B -c "import sys; sys.exit(sys.version_info < (3, 9))" 2>/dev/null; then
+        exec "$cmd" -I -B -X utf8 tools/scripts/check_staged.py
+    fi
+done
+echo "Python 3.9+ required for staged file checks" >&2
+exit 1
