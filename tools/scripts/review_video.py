@@ -1,0 +1,138 @@
+"""Create offline review evidence. Frame ranges are zero-based and half-open."""
+import argparse
+import json
+import math
+import re
+import subprocess
+import sys
+from fractions import Fraction
+from pathlib import Path
+
+
+def run(*args):
+    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    log = p.stderr.decode("utf8", "replace")
+    if p.returncode:
+        raise ValueError(log[-1200:])
+    return p.stdout, log
+
+
+def probe(src):
+    if not src.is_file():
+        raise ValueError(f"缺少媒体 {src}")
+    data = json.loads(run("ffprobe", "-v", "error", "-show_streams", "-show_format",
+                          "-of", "json", str(src.resolve()))[0])
+    videos = [s for s in data["streams"] if s["codec_type"] == "video"]
+    if not videos:
+        raise ValueError("没有视频轨")
+    v = videos[0]
+    rate = Fraction(v["r_frame_rate"])
+    average = Fraction(v["avg_frame_rate"]) if v["avg_frame_rate"] != "0/0" else None
+    if average and abs(average - rate) > rate / 1000:
+        rate = average
+    if rate <= 0:
+        raise ValueError("无法读取帧率")
+    return v, rate, data
+
+
+def decoded_hash(src, start, end):
+    # Hash decoded pixels per frame, independent of the container and timestamps.
+    data, _ = run("ffmpeg", "-v", "error", "-i", str(src.resolve()), "-an",
+                  "-vf", f"trim=start_frame={start}:end_frame={end},format=rgb24",
+                  "-fps_mode", "passthrough", "-f", "framehash", "-")
+    hashes = [line.split(b",")[-1].strip() for line in data.splitlines()
+              if line and not line.startswith(b"#")]
+    if len(hashes) != end - start:
+        raise ValueError("对比区间未完整解码")
+    return hashes
+
+
+def review(a):
+    v, rate, data = probe(a.video)
+    audio = [s for s in data["streams"] if s["codec_type"] == "audio"]
+    meta = {"fps": str(rate), "average_fps": v["avg_frame_rate"], "size": [v["width"], v["height"]],
+            "frames": v.get("nb_frames"), "codec": v["codec_name"],
+            "seconds": data["format"].get("duration"), "audio_tracks": len(audio),
+            "audio": [{k: s.get(k) for k in ("codec_name", "start_time", "duration", "channels")}
+                      for s in audio], "visual_review": "未判定，需实际查看"}
+    start, end = a.frames or (0, int(v.get("nb_frames", 0)))
+    if (a.frames or a.compare) and (start < 0 or end <= start or end > int(v.get("nb_frames", end))):
+        raise ValueError("帧区间无效，未知总帧数时请指定 --frames")
+    if a.crop:
+        x, y, w, h = a.crop
+        if min(x, y) < 0 or min(w, h) < 2 or x+w > v["width"] or y+h > v["height"]:
+            raise ValueError("裁切越界")
+    if a.count < 1 or a.count > 120 or a.slow < 1 or not math.isfinite(a.slow):
+        raise ValueError("抽帧数量限 1–120，慢放倍数至少为 1")
+    if a.compare and not a.frames:
+        other = probe(a.compare)[0]
+        if int(other.get("nb_frames", 0)) != end:
+            raise ValueError("整片比较要求帧数已知且一致，局部请指定 --frames")
+    a.out.mkdir(parents=True, exist_ok=False)
+    src = str(a.video.resolve())
+    ff = ["ffmpeg", "-nostdin", "-n", "-hide_banner", "-nostats", "-xerror", "-i", src]
+    if not a.skip_scan:
+        af = ["-map", "0:a:0", "-af", "ebur128=peak=true:framelog=verbose"] if audio else []
+        _, log = run(*ff, "-map", "0:v:0", *af, "-vf",
+                     "blackdetect=d=0.03,freezedetect=n=-60dB:d=1.5", "-f", "null", "-")
+        (a.out/"scan.log").write_text(log, encoding="utf8")
+        meta["flags"] = [s for s in log.splitlines() if re.search("black_start|freeze_", s)]
+        meta["audio_summary"] = log.split("Summary:")[-1].split("[out#")[0].strip() if "Summary:" in log else None
+    if a.compare:
+        other, fps, _ = probe(a.compare)
+        if rate != fps or any(v[k] != other[k] for k in ("width", "height")):
+            raise ValueError("对比要求同帧率、同尺寸")
+        old = decoded_hash(a.compare, start, end)
+        new = decoded_hash(a.video, start, end)
+        changed = [i for i, (x, y) in enumerate(zip(old, new), start) if x != y]
+        meta["compare"] = {"range": [start, end], "different_frames": len(changed),
+                           "first_changes": changed[:20]}
+    if a.frames and not a.compare_only:
+        n = min(a.count, end-start)
+        ids = [start + round(i*(end-start-1)/max(n-1, 1)) for i in range(n)]
+        meta["sample_frames"] = ids
+        cols = min(4, n)
+        crop = ("crop=%d:%d:%d:%d:exact=1," % (w, h, x, y)) if a.crop else ""
+        pick = "+".join(f"eq(n,{i})" for i in ids)
+        vf = (f"select='{pick}',{crop}scale=480:320:force_original_aspect_ratio=decrease,"
+              f"pad=480:320:(ow-iw)/2:(oh-ih)/2,tile={cols}x{math.ceil(n/cols)}:nb_frames={n}")
+        run(*ff, "-an", "-vf", vf, "-frames:v", "1", str(a.out/"sheet.png"))
+        if not (a.out/"sheet.png").is_file():
+            raise ValueError("无抽帧结果")
+        slow_rate = rate / Fraction(str(a.slow))
+        vf = (f"trim=start_frame={start}:end_frame={end},{crop}"
+              f"pad=ceil(iw/2)*2:ceil(ih/2)*2,settb={1/slow_rate},setpts=N")
+        run(*ff, "-an", "-vf", vf, "-r", str(slow_rate), "-fps_mode", "cfr",
+            "-enc_time_base", str(1/slow_rate), "-c:v", "libx264", "-pix_fmt",
+            "yuv420p", str(a.out/"motion.mp4"))
+        clip, _, _ = probe(a.out/"motion.mp4")
+        if int(clip.get("nb_frames", 0)) != end-start:
+            raise ValueError("慢放片段未覆盖完整区间")
+    print(json.dumps(meta, ensure_ascii=False, indent=2))
+    (a.out/"report.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf8")
+    return int(a.expect_same and bool(meta["compare"]["different_frames"]))
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("video", type=Path)
+    p.add_argument("out", type=Path, help="全新目录")
+    p.add_argument("--frames", type=int, nargs=2)
+    p.add_argument("--count", type=int, default=12)
+    p.add_argument("--crop", type=int, nargs=4, metavar=("X", "Y", "W", "H"))
+    p.add_argument("--slow", type=float, default=2)
+    p.add_argument("--compare", type=Path)
+    p.add_argument("--compare-only", action="store_true", help="跳过扫描和预览")
+    p.add_argument("--expect-same", action="store_true")
+    p.add_argument("--skip-scan", action="store_true")
+    args = p.parse_args()
+    if args.compare_only:
+        args.skip_scan = True
+        if not args.compare or args.crop:
+            p.error("--compare-only 需要 --compare，不能与 --crop 同用")
+    if args.expect_same and not args.compare or args.crop and not args.frames:
+        p.error("--expect-same 需要 --compare，--crop 需要 --frames")
+    try:
+        sys.exit(review(args))
+    except (OSError, KeyError, ValueError, ZeroDivisionError) as exc:
+        p.exit(2, f"检查失败 {exc}\n")

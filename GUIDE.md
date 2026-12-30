@@ -392,6 +392,10 @@ P/review 存抽帧与报告，M/10-review 分列技术结论、导演结论和�
 │   │   ├── README.md                                 [提交] 自研管理脚本说明与导航
 │   │   ├── studio.py                                 [提交] 检查、列出项目、创建项目
 │   │   ├── build_guide.py                            [提交] 从模块原文和结构说明生成两份完整手册
+│   │   ├── review_video.py                           [提交] 媒体扫描、动作抽帧、慢放与画面对比
+│   │   ├── timeline.py                               [提交] 时间轴检查、跨版定位与恢复清单
+│   │   ├── check_captions.py                         [提交] 校验 SRT、同版台词及可选渲染边界
+│   │   ├── test_review.py                            [提交] 使用合成素材独立复测审片工具
 │   │   ├── assets.py                                 [预留] 素材清点与格式检查
 │   │   ├── audio.py                                  [预留] 转写与混音
 │   │   ├── render.py                                 [预留] 分段渲染与合成

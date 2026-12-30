@@ -1,5 +1,61 @@
 # 工程管理命令
 
+## 制作复查
+
+从仓库根运行。Python 3.9+ 标准库即可处理字幕、时间轴和清单。视频工具及完整测试还需 PATH 中有 FFmpeg 6+ 和 ffprobe，慢放与合成测试需 libx264。仅对本机可信媒体操作。先用 --help 看参数。输出放本地项目或 runtime。工具不会安装软件、上传或修改输入。
+
+### [视频审片](review_video.py)
+
+~~~sh
+python -I -B -X utf8 tools/scripts/review_video.py film.mp4 runtime/scan
+python -I -B -X utf8 tools/scripts/review_video.py film.mp4 runtime/hand --frames 90 114 --count 24 --crop 20 40 300 240 --slow 3 --skip-scan
+python -I -B -X utf8 tools/scripts/review_video.py film.mp4 runtime/prefix --compare old.mp4 --compare-only --frames 0 90 --expect-same
+~~~
+
+每次使用新目录。默认扫描第一路视频及首条音轨，输出 scan.log 和 report.json，记录黑场、冻结和响度。静音片没有响度。标记是待复查线索。指定帧区间会附带 sheet.png、抽样帧号和无声 motion.mp4。裁切单位为源像素，顺序为左、上、宽、高，使用未旋转横竖正向的素材。抽样最多 120 张，长段分批。慢放按帧重排，变帧率素材请另核时间戳。
+
+比较同尺寸同帧率的指定区间或等长整片。逐帧解码为 RGB24 比较，重编码可能产生像素差，不能据此推断内容、音轨或时间戳相同。--expect-same 发现差异返回 1。参数、解码或写入失败返回 2，保留现场，排查后换目录重试。缺最终报告时视为不完整。退出 0 表示命令完成，仍需观看。
+
+### [时间轴与恢复](timeline.py)
+
+用稳定编号关联口播、镜头、动作、声音。帧区间从 0 开始，含起点不含终点。允许只标复杂段。示例可保存为 old.json 和 new.json，再调整新版帧数。
+
+~~~json
+{"fps":"30000/1001","total":120,"items":[
+  {"id":"P1","kind":"speech","start":0,"end":120},
+  {"id":"S1","kind":"shot","track":"main","start":0,"end":80,"links":["P1"]},
+  {"id":"A1","kind":"action","start":30,"end":50,"links":["S1"]},
+  {"id":"F1","kind":"sound","start":42,"end":48,"links":["A1"]}
+]}
+~~~
+
+~~~sh
+python -I -B -X utf8 tools/scripts/timeline.py check old.json
+python -I -B -X utf8 tools/scripts/timeline.py locate old.json new.json 42
+python -I -B -X utf8 tools/scripts/timeline.py snapshot . runtime/manifest.local.json old.json new.json
+python -I -B -X utf8 tools/scripts/timeline.py verify . runtime/manifest.local.json
+~~~
+
+track 可选，同轨重叠用 overlap_reason 写明。locate 按稳定编号及原段内相对位置列出候选和新版关联项，拆并镜头、非线性变速时人工重对。缺编号、空区间、无效引用或缺文件会报错并非零退出。snapshot 接收根目录、全新清单路径和逐个相对文件名，verify 在恢复位置核对 SHA-256。路径不越出根目录。只检查列出的文件，清单不含文件实体，另做备份。
+
+### [字幕校验](check_captions.py)
+
+~~~sh
+python -I -B -X utf8 tools/scripts/check_captions.py film.srt --script dialogue.txt --duration-ms 5000 --bounds bounds.json
+~~~
+
+只需 UTF-8 编号 SRT，时间采用逗号毫秒。其余参数可省略。台词稿需包含临场对白，去除说话人标签。比对忽略标点、大小写和空格。渲染器可逐条输出边界 JSON 数组，按画面像素记录实测可见字形、底板和安全区的左上右下。示意如下。
+
+~~~json
+[{"id":1,"ink":[20,40,180,80],"plate":[10,30,190,90],"safe":[0,0,200,100],"font_loaded":true,"clipped":false}]
+~~~
+
+错误返回 1，输入格式错误返回 2。留白、阅读速度、段首标点和垂直偏移只提示，阈值可调。检查 measured 覆盖量。脚本不从成片识别字形，缺少测量时单独抽查画面，另看人脸遮挡和手机可读性。
+
+### [独立测试](test_review.py)
+
+运行 python -I -B -X utf8 tools/scripts/test_review.py -v。临时样本在 runtime 内自动清理，覆盖黑场、慢放、裁切、保护已有输出、版本差异、字幕越界、时间轴定位与清单变更。
+
 [studio.py](studio.py) 使用 Python 3.9+ 标准库。路径相对脚本位置解析，以下命令在仓库根运行。
 
 ~~~sh
