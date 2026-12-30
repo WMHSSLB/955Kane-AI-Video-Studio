@@ -1,5 +1,18 @@
 # 工程管理命令
 
+## [风格画廊](gallery.py)
+
+从仓库根运行，仅需 Python 3.9+，无需联网或安装依赖。
+
+~~~sh
+python -I -B -X utf8 tools/scripts/gallery.py check
+python -I -B -X utf8 tools/scripts/gallery.py search 反差
+python -I -B -X utf8 tools/scripts/gallery.py build
+python -I -B -X utf8 tools/scripts/test_gallery.py
+~~~
+
+按[模板](../../knowledge/styles/template.md)登记。search 多关键词取交集。build 生成 runtime/gallery.html 和 runtime/styles.local.json，媒体保留相对引用。无案例时仍可通过维度组合生成简报。无效编号、缺资源和关联断链会非零退出，修正后再重建。临时测试覆盖空库、有效记录、越界及无效条目。
+
 ## 制作复查
 
 从仓库根运行。Python 3.9+ 标准库即可处理字幕、时间轴和清单。视频工具及完整测试还需 PATH 中有 FFmpeg 6+ 和 ffprobe，慢放与合成测试需 libx264。仅对本机可信媒体操作。先用 --help 看参数。输出放本地项目或 runtime。工具不会安装软件、上传或修改输入。

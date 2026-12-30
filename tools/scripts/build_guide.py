@@ -77,6 +77,15 @@ add("tools/scripts/review_video.py","媒体扫描、动作抽帧、慢放与画�
 add("tools/scripts/timeline.py","时间轴检查、跨版定位与恢复清单")
 add("tools/scripts/check_captions.py","校验 SRT、同版台词及可选渲染边界")
 add("tools/scripts/test_review.py","使用合成素材独立复测审片工具")
+add("tools/scripts/gallery.py","校验、检索并生成本地风格画廊")
+add("tools/scripts/gallery.js","离线画廊对比与创作简报")
+add("tools/scripts/test_gallery.py","隔离验证空库、样例和边界")
+for group in ("series","benchmarks"):
+    folder("knowledge/"+group,read("knowledge/"+group+"/README.md").splitlines()[0][2:])
+add("knowledge/styles/taxonomy.json","风格维度与意图词典")
+add("knowledge/styles/template.md","风格录入模板")
+add("runtime/gallery.html","本地可视化风格画廊","本地")
+add("runtime/styles.local.json","本机风格索引","本地")
 for k,v in [("assets","素材清点与格式检查"),("audio","转写与混音"),("render","分段渲染与合成"),("validate","媒体质量检测")]:
     add("tools/scripts/"+k+".py",v,"预留")
 add("tools/guides/","验证过的工具指南","预留")

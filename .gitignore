@@ -27,6 +27,11 @@
 /references/public/**/source/
 /references/public/**/frames/
 /references/public/**/audio/
+/knowledge/styles/entries/
+/knowledge/series/*
+!/knowledge/series/README.md
+/knowledge/benchmarks/*
+!/knowledge/benchmarks/README.md
 /knowledge/**/frames/
 /knowledge/**/clips/
 /knowledge/**/examples/
