@@ -10,6 +10,20 @@ HERE = Path(__file__).resolve().parent
 
 
 class Review(unittest.TestCase):
+    def test_recap(self):
+        artwork = self.root / "artwork"
+        library = self.root / "library"
+        artwork.mkdir()
+        library.mkdir()
+        (artwork/"a.png").write_bytes(b"image")
+        (artwork/"b.png").write_bytes(b"image")
+        (library/"ref.png").write_bytes(b"image")
+        report = self.root/"report.md"
+        cmd = [sys.executable, str(HERE/"timeline.py"), "recap", str(self.root), str(library), str(report)]
+        subprocess.run(cmd, check=True)
+        self.assertEqual(report.read_text(encoding="utf8").count("库内 ref.png"), 2)
+        self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(dir=HERE.parents[1]/"runtime")
         self.addCleanup(tmp.cleanup)

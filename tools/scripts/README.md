@@ -1,5 +1,28 @@
 # 工程管理命令
 
+## 可复用制作组件
+
+按需使用本地 Node、FFmpeg 和 ffprobe。浏览器渲染还需 playwright-core 和 Chromium，可用 PLAYWRIGHT_MODULE 与 CHROME_BIN 指定本机路径。无需远程服务。以下命令从仓库根执行，输入只用可信本地文件，输出选新目录。
+
+- [visual.js](visual.js) 在页面加载后提供 StudioVisual。label(ctx, {text,keyword}, x, y, width, height, style) 按各段真实字形统一基线，x、y 为底板中心。style 可指定 font、size、min、pad、accent、background、stripe。空间不足时拆句。chapters(ctx, names, index, fraction, {x,y,width}) 接收从零开始的章节编号和 0 到 1 的进度。
+- camera(ctx, keys, t, cx, cy) 将长画布焦点移动到画面中心，调用方在场景前后 save 和 restore，字幕单独绘制。关键帧含递增 at、x、y，可选正数 zoom 和弧度 angle。pose(keys,t) 也可计算手部轨迹。hold(ctx, hand, grip, draw) 把道具局部抓握点 grip 对准手部 hand，遮挡、重心和肢体数量仍需逐镜检查。
+- [production.js](production.js) 的 prepare(rows,fps,resolve,out) 接收台词数组、帧率、音频路径解析函数和已有空目录。每条需 text，跨版本建议显式填写稳定 id。speed 为相对原音的倍率（0.5 至 2），pause 为句末秒数。captions 按原音秒数 at 排序。先用 atempo 变速，再实测时长，以累计帧换算采样点。返回的时间轴可写入 JSON 交给 timeline.py check。speech 标记音频区间，未做词级对齐。
+- mix(out,music,level,duck) 读取 out 下的 mp4.txt、wav.txt 两个 FFmpeg concat 清单，输出 film.mp4。level 为 0 到 1 的配乐增益，duck 开启人声侧链压缩。renderShot(file,inputs,previous,render) 校验输入和旧片段内容，命中时复制，否则调用 render。inputs 须包含源码、画面依赖、字体版本、章节、全局时间与镜头参数。缓存只给同一可信工程使用。音频和最终混音需另行更新。
+- [covers.js](covers.js) 从本地透明角色图或独立主体图生成四种比例 PNG。横版左右排，竖版上下排。填写一到三行标题，layouts 可按画幅覆盖排版文字、字体与颜色。输出后复核缩略图可读性和裁切。
+
+在 runtime/layout.json 中填写相对配置文件的 image 路径，示例如下。
+
+~~~json
+{"image":"subject.png","lines":["第一行","第二行"],"keyword":"第一","layouts":{"9x16":{"lines":["竖版标题"]}}}
+~~~
+
+~~~sh
+node tools/scripts/covers.js runtime/layout.json runtime/posters
+node tools/scripts/test_production.js
+~~~
+
+[制作回归测试](test_production.js) 使用临时合成素材，覆盖变速、缓存损坏、混音、镜头、抓握、字形和封面。
+
 ## [风格画廊](gallery.py)
 
 从仓库根运行，仅需 Python 3.9+，无需联网或安装依赖。

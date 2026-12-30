@@ -418,6 +418,10 @@ P/review 存抽帧与报告，M/10-review 分列技术结论、导演结论和�
 │   │   ├── timeline.py                               [提交] 时间轴检查、跨版定位与恢复清单
 │   │   ├── check_captions.py                         [提交] 校验 SRT、同版台词及可选渲染边界
 │   │   ├── test_review.py                            [提交] 使用合成素材独立复测审片工具
+│   │   ├── visual.js                                 [提交] 字形测量、章节、运镜与抓握点
+│   │   ├── production.js                             [提交] 变速、停顿、时间轴、混音与镜头缓存
+│   │   ├── covers.js                                 [提交] 按横竖构图导出四画幅封面
+│   │   ├── test_production.js                        [提交] 用合成图声测试制作组件
 │   │   ├── gallery.py                                [提交] 校验、检索并生成本地风格画廊
 │   │   ├── gallery.js                                [提交] 离线画廊对比与创作简报
 │   │   ├── test_gallery.py                           [提交] 隔离验证空库、样例和边界

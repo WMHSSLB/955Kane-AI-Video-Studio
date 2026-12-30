@@ -1,0 +1,70 @@
+// Small synchronous FFmpeg operations shared by local renderers.
+const fs=require('fs'), path=require('path'), crypto=require('crypto')
+const {execFileSync:exec}=require('child_process')
+const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex')
+const ff=(...args)=>exec('ffmpeg',['-v','error','-nostdin','-n',...args])
+function range(value,min,max){
+  if(!Number.isFinite(value)||value<min||value>max)throw Error('参数越界 '+value)
+  return value
+}
+function prepare(rows,fps,resolve,out){
+  range(fps,1,240)
+  const ids=new Set(), items=[], shots=[]
+  let total=0
+  for(const [i,row] of rows.entries()){
+    const id=row.id??String(i+1)
+    if(typeof id!=='string'||!id.trim()||ids.has(id)||!row.text)throw Error('检查镜头编号及台词')
+    ids.add(id)
+    const speed=range(row.speed??1,0.5,2), pause=range(row.pause??0.16,0,30)
+    const src=resolve(row)
+    if(!fs.statSync(src).isFile())throw Error('音频缺失')
+    // Measure the processed PCM. atempo may differ from the duration estimate.
+    const raw=path.join(out,i+'.speech.wav')
+    ff('-i',src,'-af',speed===1?'anull':'atempo='+speed,'-ar','48000','-ac','2','-c:a','pcm_s16le',raw)
+    const seconds=Number(exec('ffprobe',['-v','error','-show_entries','format=duration','-of','csv=p=0',raw]))
+    range(seconds,0.001,86400)
+    const start=total
+    const frames=Math.ceil((seconds+pause)*fps)
+    total+=frames
+    const samples=Math.round(total*48000/fps)-Math.round(start*48000/fps)
+    ff('-i',raw,'-af','apad,atrim=end_sample='+samples,path.join(out,i+'.wav'))
+    const captions=(row.captions||[]).map(c=>({...c,at:c.at/speed}))
+    if(captions.some((c,j)=>!c.text||!Number.isFinite(c.at)||c.at<=0||c.at>=seconds||
+        (j && c.at<=captions[j-1].at)))throw Error('字幕时间无效 '+id)
+    shots.push({...row,id,start,frames,captions,speed,pause})
+    items.push({id,kind:'shot',track:'picture',start,end:total,links:['speech:'+id]},
+      {id:'speech:'+id,kind:'speech',track:'dialogue',start,end:Math.min(total,start+Math.ceil(seconds*fps))})
+  }
+  if(!total||new Set(items.map(x=>x.id)).size!==items.length)throw Error('空时间轴或编号冲突')
+  return {shots,items,total,fps}
+}
+function mix(out,music,level=0.085,duck=false){
+  range(level,0,1)
+  const inputs=[]
+  for(const ext of ['mp4','wav']){
+    const list=path.join(out,ext+'.txt')
+    inputs.push('-f','concat','-i',list)
+  }
+  let graph='[2:a]volume='+level+'[bed];'
+  graph+=duck?'[1:a]asplit[voice][key];[bed][key]sidechaincompress=threshold=0.03:ratio=4:attack=15:release=280[m];[voice][m]':'[1:a][bed]'
+  graph+='amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.88:level=false:latency=true[a]'
+  ff(...inputs,'-stream_loop','-1','-i',music,'-filter_complex',graph,'-map','0:v','-map','[a]',
+    '-c:v','copy','-c:a','aac','-b:a','192k','-movflags','+faststart',path.join(out,'film.mp4'))
+}
+// Pass all visual inputs, including renderer version and absolute start for global animations.
+async function renderShot(file,inputs,previous,render){
+  const key=hash(JSON.stringify(inputs))
+  if(previous && fs.existsSync(previous+'.json') && fs.existsSync(previous)){
+    const prior=JSON.parse(fs.readFileSync(previous+'.json','utf8'))
+    if(prior.key===key && prior.sha256===hash(fs.readFileSync(previous))){
+      fs.copyFileSync(previous,file,fs.constants.COPYFILE_EXCL)
+      fs.copyFileSync(previous+'.json',file+'.json',fs.constants.COPYFILE_EXCL)
+      return 'reused'
+    }
+  }
+  await render()
+  const sha256=hash(fs.readFileSync(file))
+  fs.writeFileSync(file+'.json',JSON.stringify({key,sha256}),{flag:'wx'})
+  return 'rendered'
+}
+module.exports={prepare,mix,renderShot,hash}

@@ -85,6 +85,54 @@ def inventory(root, paths):
     return result
 
 
+def recap(root, library, baseline=None):
+    """Review only source folders. Never infer reuse rights or viewer approval."""
+    types = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".wav", ".mp3",
+             ".m4a", ".mp4", ".mov", ".py", ".js", ".ts", ".tsx", ".cjs", ".jsx", ".mjs"}
+    def scan(base, folders):
+        files = []
+        for folder in folders:
+            for f in folder.rglob("*"):
+                if f.is_file() and f.suffix.lower() in types and not f.is_symlink():
+                    rel = f.relative_to(base)
+                    if not set(rel.parts).intersection({"node_modules", ".git", ".venv", "cache", "runtime"}):
+                        files.append(rel.as_posix())
+        return inventory(base, sorted(files)) if files else {}
+
+    if not root.is_dir() or not library.is_dir():
+        raise ValueError("需要已有项目和资源库")
+    assets = scan(library, [library])
+    known = {}
+    for name, digest in assets.items():
+        known.setdefault(digest, name)
+    source = scan(root, [root/d for d in ("artwork", "animation", "audio", "storyboard")])
+    if not source:
+        raise ValueError("没有可检查的项目源文件")
+    old = load(baseline) if baseline else {}
+    if not isinstance(old, dict):
+        raise ValueError("基线须为 snapshot 生成的相对路径与哈希表")
+    lines = ["# 本期复盘候选", "", "仅供本机审查。内容相同只代表字节一致，授权、有效性和用户反馈需单独核对。", "",
+             "| 源文件 | 基线比较 | 库内或本期复用 |", "|---|---|---|"]
+    def cell(value):
+        return value.replace("|", "｜").replace("\n", " ").replace("<", "＜").replace(">", "＞")
+    first = {}
+    for name, digest in source.items():
+        status = "未比较" if not baseline else ("新增" if name not in old else
+                  "相同" if old[name] == digest else "修改")
+        match = "库内 " + known[digest] if digest in known else (
+                "同本期 " + first[digest] if digest in first else "待筛选")
+        first.setdefault(digest, name)
+        lines.append(f"| {cell(name)} | {status} | {cell(match)} |")
+    lines += ["", "## 人工判定", ""]
+    for question in ("选哪些新增素材，来源和授权是什么", "哪些代码能跨题材复用",
+                     "哪些功能已有实现，应该合并到哪里", "反馈对应什么版本、镜头和证据",
+                     "哪些仅限单期，哪些已确认长期沿用", "哪些是风格案例，哪些是可独立试用的手法",
+                     "重复文件、缺失依赖、本机路径如何处理", "哪些留本地、仅限私有或可脱敏公开",
+                     "干净副本能否换题材出样，哪些部分仍未验证"):
+        lines.append("- [ ] " + question)
+    return "\n".join(lines) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -99,7 +147,18 @@ def main():
         p.add_argument("manifest", type=Path)
         if cmd == "snapshot":
             p.add_argument("files", nargs="+")
+    p = sub.add_parser("recap")
+    p.add_argument("root", type=Path)
+    p.add_argument("library", type=Path)
+    p.add_argument("report", type=Path)
+    p.add_argument("--baseline", type=Path)
     a = parser.parse_args()
+    if a.mode == "recap":
+        report = recap(a.root, a.library, a.baseline)
+        with a.report.open("x", encoding="utf8") as out:
+            out.write(report)
+        print(a.report)
+        return 0
     if a.mode == "check":
         print("有效条目", len(index(a.file)[1]))
     elif a.mode == "locate":
