@@ -1,5 +1,7 @@
 """Index reviewed style entries and build an offline gallery under runtime."""
 import argparse
+from fractions import Fraction
+from datetime import date
 import json
 import re
 import sys
@@ -32,7 +34,7 @@ def probe(name):
     # Only inspect local media, never resolve a network playlist.
     cmd = ["ffprobe", "-v", "error", "-protocol_whitelist", "file",
            "-format_whitelist", "mov,matroska,webm,image2,jpeg_pipe,png_pipe,webp_pipe,gif",
-           "-show_entries", "stream=codec_type,duration,width,height:format=duration",
+           "-show_entries", "stream=codec_type,duration,width,height,avg_frame_rate:format=duration",
            "-of", "json", str(ROOT/name)]
     try:
         data = json.loads(subprocess.check_output(cmd, timeout=20))
@@ -42,8 +44,61 @@ def probe(name):
         raise ValueError(f"请检查本机 ffprobe 和媒体 {name}") from exc
 
 
+def describe(name, stream):
+    w, h = stream["width"], stream["height"]
+    ratio = Fraction(w, h).limit_denominator(32)
+    result = dict(width=w, height=h, ratio=f"{ratio.numerator}:{ratio.denominator}",
+                  bytes=(ROOT/name).stat().st_size)
+    rate = stream.get("avg_frame_rate")
+    if rate and rate != "0/0" and name.lower().endswith((".mp4", ".webm")):
+        result["fps"] = round(float(Fraction(rate)), 3)
+    return result
+
+
+def enrich(item, tax):
+    uid = item["id"]
+    rating = item.setdefault("rating", "未评价")
+    if rating not in tax["ratings"]:
+        raise ValueError(f"{uid} 未知认可状态")
+    for key in ("also", "subject", "technology", "used", "blend"):
+        vals = item.get(key, [])
+        if not isinstance(vals, list) or any(not isinstance(v, str) or not v.strip() for v in vals):
+            raise ValueError(f"{uid} {key} 需要标签列表")
+    for used in item.get("used", []):
+        date.fromisoformat(used)
+    if item.get("cost") is not None and item["cost"] not in ("低", "中", "高"):
+        raise ValueError(f"{uid} 未知复杂度")
+    if item.get("also") and item["category"] != "表现手法":
+        raise ValueError(f"{uid} 关联手法分组仅用于表现手法")
+    # Normalize old combined dimensions in memory without changing user's source files.
+    dims = item["dimensions"]
+    for old, new in (("B02","B05"), ("B01","B02"), ("D03","D05")):
+        for tag in dims.get(old, [])[:]:
+            if tag in tax["dimensions"][new]["tags"]:
+                dims[old].remove(tag)
+                if tag not in dims.setdefault(new, []):
+                    dims[new].append(tag)
+        if old in dims and not dims[old]:
+            del dims[old]
+    if item.get("technique") == "镜头语言":
+        item["technique"] = "景别与视角" if "B05" in dims else "镜头运动"
+    if item.get("technique") == "场景调度":
+        item["technique"] = "构图与场面调度"
+    words = [item[k] for k in ("id","category","title","why","method","risk","state","technique",
+                               "free","subject","technology","cost","feature","also","blend","intent","scope") if k in item]
+    for key, values in dims.items():
+        words.extend([tax["dimensions"][key]["name"], *values])
+    text = json.dumps(words, ensure_ascii=False).casefold()
+    for key, aliases in tax["aliases"].items():
+        group = [key, *aliases]
+        if any(word.casefold() in text for word in group):
+            text += " " + " ".join(group).casefold()
+    item["searchText"] = text
+
+
 def classify(item):
     uid = item["id"]
+    item["mediaInfo"] = {}
     category = item.setdefault("category", "表现手法")
     if category not in ("视频风格", "封面风格", "表现手法"):
         raise ValueError(f"{uid} 分类无效")
@@ -55,6 +110,7 @@ def classify(item):
             name = covers[ratio]
             covers[ratio] = media(name, IMAGES)
             stream, _ = probe(name)
+            item["mediaInfo"][ratio] = describe(name, stream)
             w, h = stream["width"], stream["height"]
             a, b = map(int, ratio.split(":"))
             if min(w,h) <= 0 or abs(w*b-h*a) > max(a,b):
@@ -76,6 +132,7 @@ def classify(item):
         name = item["clip"]
         item["clip"] = media(name, {".mp4", ".webm"})
         stream, info = probe(name)
+        item["mediaInfo"]["clip"] = describe(name, stream)
         seconds = float(stream.get("duration", info.get("duration", 0)))
         length = float(info.get("duration", seconds))
         if not 0 < seconds < float("inf"):
@@ -96,18 +153,21 @@ def collect():
         if not re.fullmatch("[a-z0-9-]+", uid) or uid != path.parent.name or uid in ids:
             raise ValueError(f"检查风格编号 {uid}")
         ids.add(uid)
+        item.setdefault("kind", "实际案例")
+        item.setdefault("intent", [])
+        item.setdefault("dimensions", {})
         for key, choices in [("kind","kinds"), ("state","states")]:
             if item[key] not in tax[choices]:
                 raise ValueError(f"{uid} {key}")
         for key in ("title","why","risk","method"):
             if not isinstance(item[key], str) or not item[key].strip():
                 raise ValueError(f"{uid} {key}")
-        if not isinstance(item["dimensions"],dict) or not item["dimensions"]:
+        if not isinstance(item["dimensions"],dict):
             raise ValueError(f"{uid} 缺少维度")
         for key in item["dimensions"]:
             if key not in tax["dimensions"]:
                 raise ValueError(f"{uid} 未知维度 {key}")
-        for values in [item["intent"],item["scope"],*item["dimensions"].values()]:
+        for values in [item["scope"],*item["dimensions"].values()] + ([] if item["intent"] == [] else [item["intent"]]):
             if not isinstance(values,list) or not values or not all(isinstance(s,str) and s.strip() for s in values):
                 raise ValueError(f"{uid} 需要非空标签列表")
         if not set(item["scope"]).issubset(tax["scopes"]):
@@ -115,6 +175,7 @@ def collect():
         if item["state"] in ("已验证","已试验") and not item.get("evidence"):
             raise ValueError(f"{uid} 缺少试验证据")
         classify(item)
+        enrich(item, tax)
         if not isinstance(item.get("approval",{}),dict):
             raise ValueError(f"{uid} 认可范围须按项记录")
         if not isinstance(item.get("related",[]),list):
@@ -159,11 +220,9 @@ if __name__ == "__main__":
                 print("有效参考",len(data["items"]))
             else:
                 for row in data["items"]:
-                    text=json.dumps(row,ensure_ascii=False)
-                    for key,aliases in data["taxonomy"]["aliases"].items():
-                        if key in text:
-                            text+=" "+" ".join(aliases)
-                    if all(t.casefold() in text.casefold() for t in a.terms):
+                    text = row["searchText"]+" "+row["rating"]
+                    if all((t[1:].casefold() not in text) if t.startswith("!") else
+                           (t.casefold() in text) for t in a.terms):
                         print(row["id"],row["title"],row["state"])
     except (OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
         sys.exit(f"风格库检查失败 {exc}")

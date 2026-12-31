@@ -40,7 +40,13 @@ with tempfile.TemporaryDirectory(dir=app.ROOT/"runtime") as td:
     assert app.collect()["items"][0]["seconds"] == 10
     write(category="表现手法", clip=short, technique="镜头语言")
     assert app.collect()["items"][0]["seconds"] == 1
-    for invalid in [dict(category="视频风格", clip=short, feature="对照"),
+    item = app.collect()["items"][0]
+    assert item["rating"] == "未评价" and item["mediaInfo"]["clip"]["fps"] == 10
+    write(dimensions={"B02":["肩后"]}, also=["角色表演"], used=["2026-12-29"])
+    item = app.collect()["items"][0]
+    assert "过肩" in item["searchText"] and "肩后" in item["dimensions"]["B05"]
+    for invalid in [dict(cost="未知"), dict(used=["2026-02-30"]), dict(rating="猜测"),
+                    dict(category="视频风格", clip=short, feature="对照"),
                     dict(category="视频风格", clip=clip), dict(category="视频风格", feature="对照"),
                     dict(category="封面风格", covers={}), dict(category="未知"),
                     dict(category="封面风格", covers={**covers, "4:3": covers["3:4"]}),

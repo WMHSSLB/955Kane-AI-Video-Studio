@@ -37,6 +37,15 @@ figcaption{font-size:12px;margin-top:4px}
 .ratios{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;padding:10px}
 .ratios button{font-size:13px;padding:5px 9px}
 article .inside,.pair>*{min-width:0}article,dialog{overflow-wrap:anywhere}
+.facets{margin-bottom:15px}.options{padding:12px;background:#e7ece4;border-radius:10px;margin:10px 0}
+.options .row{margin-top:7px}.facets button,.choice button{font-size:14px;padding:6px 11px}
+.pairtag{display:inline-flex}.pairtag button:first-child{border-radius:8px 0 0 8px}.pairtag button:last-child{border-radius:0 8px 8px 0;border-left:0}
+.facets+.row:not(:empty){margin-bottom:14px}.facets+.row button{font-size:13px;padding:4px 10px}
+details{margin:12px 0;border:1px solid #d6dfd7;border-radius:10px;padding:10px}
+summary{cursor:pointer;font-weight:650}.choice{grid-template-columns:105px minmax(0,1fr) auto;border-top:1px solid #ddd;margin-top:10px}
+.choice input:not([type=checkbox]){font-size:13px;padding:6px;margin-top:7px;width:100%}
+.choice .row{justify-content:flex-start;gap:5px}
+@media(max-width:600px){.choice{grid-template-columns:1fr auto}.choice>div{grid-column:1/-1;grid-row:2}.facets .row{gap:6px}}
 @media(max-width:850px){.single article{display:block}.single .inside{padding:16px}nav button{padding:8px 6px;font-size:14px}nav span{margin-left:3px}}
 @media(max-width:600px){nav{justify-content:space-between;gap:0}nav button{font-size:13px;padding:9px 2px}nav span{font-size:10px;padding:2px 4px}main{padding:16px}.bar>*{flex:1 1 40%}.bar input{flex-basis:100%}dialog{padding:14px}header strong{width:100%}.choice{font-size:13px}}
 `
@@ -81,17 +90,95 @@ const tabs=['视频风格','封面风格','表现手法','收藏'].map(name=>{
 })
 const intro=el('div',main,undefined,'muted')
 const bar=el('div',main,undefined,'bar')
-const query=el('input',bar);query.placeholder='搜索风格、情绪、技法…';query.type='search'
-const kind=select(bar,'全部层次',opts(T.kinds)),scope=select(bar,'使用范围',opts(T.scopes))
-const intent=select(bar,'创作意图',opts([...T.intent,...items.flatMap(x=>x.intent)]))
-const dim=select(bar,'全部维度',Object.fromEntries(Object.entries(T.dimensions).map(([k,v])=>[k,k+' '+v.name])))
-const state=select(bar,'验证状态',opts(T.states))
-const technique=select(bar,'全部手法',opts(items.map(x=>x.technique).filter(Boolean)))
+const query=el('input',bar);query.placeholder='搜索核心特点、情绪、技法，用 ! 排除';query.type='search'
+const active=new Map()
+const ratingOf=x=>memory[x.id]?.rating||x.rating
+const dates=x=>[...new Set([...(x.used||[]),...(memory[x.id]?.used||[])])].sort()
+const last=x=>dates(x).at(-1)
+function recent(x){
+  const date=last(x)
+  if(!date)return '未登记使用'
+  const age=Date.now()-Date.parse(date)
+  return age<30*86400000?'近30天用过':'超过30天'
+}
+function values(x,key){
+  if(key==='technique')return [x.technique,...(x.also||[])].filter(Boolean)
+  if(key==='rating')return [ratingOf(x)]
+  if(key==='recent')return [recent(x)]
+  const v=x.dimensions[key]??x[key]
+  return Array.isArray(v)?v:v?[v]:[]
+}
+const nameOf=k=>T.facets[k]||T.dimensions[k].name
+const recentSort=select(bar,'默认排序',{'old':'优先较少使用','new':'最近使用在前'})
+button(bar,'清空筛选',clearFilters)
+const filters=el('div',main,undefined,'facets')
+const selectedTags=el('div',main,undefined,'row')
+let openKey='',expanded=false
 function clearFilters(){
-  for(const e of [query,kind,scope,intent,dim,state,technique])e.value=''
+  active.clear();openKey='';expanded=false
+  query.value=recentSort.value=''
   render()
 }
-button(bar,'清空筛选',clearFilters)
+function toggle(key,tag,sign){
+  if(!active.has(key))active.set(key,new Map())
+  const rules=active.get(key)
+  if(rules.get(tag)===sign)rules.delete(tag)
+  else rules.set(tag,sign)
+  if(!rules.size)active.delete(key)
+  render()
+}
+function drawFilters(){
+  filters.replaceChildren();selectedTags.replaceChildren()
+  const source=items.filter(x=>matches(x,section))
+  const keys=[...new Set([...T.primary[section],...Object.keys(T.facets).filter(k=>k!=='category'||section==='收藏'),
+    ...(section==='封面风格'?T.coverDimensions:Object.keys(T.dimensions))])]
+  const groups=keys.map(k=>[k,[...new Set(source.flatMap(x=>values(x,k)))]])
+    .filter(([k,list])=>list.length&&(!['视频风格','封面风格'].includes(section)||k!=='technique'))
+  const primary=groups.filter(([k])=>T.primary[section].includes(k))
+  const more=groups.filter(([k])=>!T.primary[section].includes(k))
+  const row=el('div',filters,undefined,'row')
+  for(const [key] of [...primary,...(expanded?more:[])]){
+    const b=button(row,nameOf(key)+(active.has(key)?' · '+active.get(key).size:''),()=>{
+      openKey=openKey===key?'':key;drawFilters()
+    },openKey===key?'dark':'')
+    b.dataset.key=key;b.setAttribute('aria-expanded',String(openKey===key))
+  }
+  if(more.length)button(row,expanded?'收起筛选':'更多筛选',()=>{
+    expanded=!expanded;openKey='';drawFilters()
+  })
+  const options=groups.find(([key])=>key===openKey)
+  if(options){
+    const box=el('div',filters,undefined,'options'), key=options[0]
+    el('small',box,'同组任选 · 跨组同时满足 · 减号排除')
+    const buttons=el('div',box,undefined,'row')
+    for(const tag of options[1]){
+      const pair=el('div',buttons,undefined,'pairtag')
+      for(const sign of [1,-1]){
+        const b=button(pair,sign===1?tag:'−',()=>toggle(key,tag,sign),
+          active.get(key)?.get(tag)===sign?(sign===1?'dark':'on'):'')
+        b.setAttribute('aria-label',(sign===1?'包含':'排除')+tag)
+        b.setAttribute('aria-pressed',String(active.get(key)?.get(tag)===sign))
+      }
+    }
+  }
+  for(const [key,rules] of active)for(const [tag,sign] of rules){
+    button(selectedTags,(sign<0?'排除 ':'')+nameOf(key)+' · '+tag+' ×',()=>toggle(key,tag,sign),sign<0?'on':'dark')
+  }
+}
+function accepts(x){
+  if(!matches(x,section))return false
+  if(x.state==='已停用'&&active.get('state')?.get('已停用')!==1)return false
+  for(const [key,rules] of active){
+    const tags=values(x,key), include=[]
+    for(const [tag,sign] of rules){
+      if(sign<0&&tags.includes(tag))return false
+      if(sign>0)include.push(tag)
+    }
+    if(include.length&&!include.some(t=>tags.includes(t)))return false
+  }
+  const text=x.searchText+' '+ratingOf(x)
+  return query.value.trim().toLowerCase().split(/\s+/).every(s=>s.startsWith('!')?!text.includes(s.slice(1)):text.includes(s))
+}
 const status=el('div',main,undefined,'row'),counter=el('b',status)
 button(status,'随机探索 ↗',()=>{if(filtered.length)detail(pick(filtered));else combine([])})
 const grid=el('div',main,undefined,'grid')
@@ -133,7 +220,7 @@ function media(p,x,full){
 }
 function detail(x){
   panel(x.title);media(modal,x,true)
-  tags(modal,[x.category,x.technique,x.kind,x.state,...x.intent,...x.scope].filter(Boolean))
+  tags(modal,[x.category,x.technique,x.state,ratingOf(x),...x.intent,...x.scope].filter(Boolean))
   if(x.feature)el('h3',modal,x.feature)
   for(const [name,v] of [['视觉原理',x.why],['实现方法',x.method],['适用边界',x.risk],['可变化',x.free],['证据',x.evidence],['来源与授权',x.source]])
     if(v){el('b',modal,name);el('p',modal,v)}
@@ -141,9 +228,38 @@ function detail(x){
   el('p',modal,'认可范围　'+(Object.entries(x.approval||{}).map(([k,v])=>k+' '+v).join(' · ')||'待确认'))
   const row=el('div',modal,undefined,'row')
   for(const id of x.related||[]){const y=items.find(i=>i.id===id);button(row,'关联 · '+y.title,()=>detail(y))}
-  const note=el('textarea',modal);note.placeholder='只喜欢运镜？记录具体范围，保存在当前浏览器。'
+  for(const [label,info] of Object.entries(x.mediaInfo)){
+    el('small',modal,[label==='clip'?'视频':label,info.width+'×'+info.height,info.ratio,
+      info.fps?info.fps+' fps':'',label==='clip'?x.seconds+' 秒':'',Math.ceil(info.bytes/1024)+' KB'].filter(Boolean).join(' · ')).style.display='block'
+  }
+  if(x.also?.length)el('p',modal,'关联手法　'+x.also.join(' / '))
+  for(const [key,list] of [['适用内容',x.subject],['融合方向',x.blend],['制作技术',x.technology]]){
+    if(list?.length)el('p',modal,key+'　'+list.join(' / '))
+  }
+  if(x.cost)el('p',modal,'制作复杂度估计　'+x.cost)
+  el('h3',modal,'本机使用与反馈')
+  const rating=select(modal,'用户认可',opts(T.ratings))
+  rating.value=ratingOf(x)
+  const used=el('div',modal,undefined,'row')
+  function showUse(){
+    used.replaceChildren()
+    el('small',used,'已登记使用日　'+(dates(x).join('、')||'无'))
+    const now=new Date()
+    const today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10)
+    const local=memory[x.id]?.used||[]
+    if(!(x.used||[]).includes(today))button(used,local.includes(today)?'撤销今日使用':'标记今日使用',()=>{
+      ;(memory[x.id]??={}).used=local.includes(today)?local.filter(d=>d!==today):[...local,today]
+      save();showUse();render()
+    })
+  }
+  showUse()
+  const note=el('textarea',modal);note.placeholder='记录认可或不喜欢的具体范围，例如镜头、表演、声音。仅保存在本机。'
   note.value=memory[x.id]?.note||''
-  button(modal,'保存反馈',()=>{(memory[x.id]??={}).note=note.value;save();close()})
+  button(modal,'保存反馈',()=>{
+    const record=memory[x.id]??={}
+    record.note=note.value;record.rating=rating.value||x.rating
+    save();close();render()
+  })
   button(modal,'用此风格组合',()=>combine([x]),'dark')
 }
 const matches=(x,name)=>name==='收藏'?memory[x.id]?.star:x.category===name
@@ -152,29 +268,23 @@ function render(){
     node.setAttribute('aria-pressed', String(name===section))
     count.textContent=items.filter(x=>x.state!=='已停用'&&matches(x,name)).length
   }
-  technique.hidden=section!=='表现手法'
-  intro.textContent={'视频风格':'10 秒完整样片 · 每条聚焦一个可辨识的特点','封面风格':'同一设计的四种构图 · 点击图片放大或切换画幅','表现手法':'按动作所需时长演示 · 选择手法分组筛选','收藏':'当前浏览器保存的跨分类参考'}[section]
-  filtered=items.filter(x=>{
-    if(!matches(x,section)||technique.value&&technique.value!==x.technique)return false
-    let text=JSON.stringify(x)
-    for(const [k,a] of Object.entries(T.aliases))if(text.includes(k))text+=' '+a.join(' ')
-    return query.value.trim().toLowerCase().split(/\s+/).every(s=>text.toLowerCase().includes(s))&&
-      (!kind.value||x.kind===kind.value)&&(!dim.value||x.dimensions[dim.value])&&
-      (!scope.value||x.scope.includes(scope.value))&&(!intent.value||x.intent.includes(intent.value))&&
-      (state.value?x.state===state.value:x.state!=='已停用')
-  })
-  counter.textContent=filtered.length+' 项　·　'+Object.keys(T.dimensions).length+' 个维度'
+  drawFilters()
+  filtered=items.filter(accepts)
+  if(recentSort.value==='old')filtered.sort((a,b)=>dates(a).length-dates(b).length||(last(a)||'').localeCompare(last(b)||''))
+  if(recentSort.value==='new')filtered.sort((a,b)=>(last(b)||'').localeCompare(last(a)||''))
+  counter.textContent=filtered.length+' 项'
   grid.className='grid'+(!filtered.length?' blank':filtered.length===1?' single':'');cmp.textContent='对比 '+compare.length+' / 3'
   grid.replaceChildren()
   if(!filtered.length)el('div',grid,section==='收藏'?'还没有匹配的收藏。':items.length?'没有匹配项，调整筛选后重试。':'还没有条目。可先用「组合创作」探索方向，或按模板添加自己的作品。','empty')
   for(const x of filtered){
     const card=el('article',grid);media(card,x,false)
     const box=el('div',card,undefined,'inside'),top=el('div',box,undefined,'row')
-    el('small',top,[x.technique||x.category,x.seconds?x.seconds+' 秒':'',x.state].filter(Boolean).join(' · '))
+    el('small',top,[x.technique||x.category,x.seconds?x.seconds+' 秒':'',x.state,ratingOf(x)].filter(Boolean).join(' · '))
     button(top,memory[x.id]?.star?'★ 已收藏':'☆ 收藏',()=>{const m=memory[x.id]??={};m.star=!m.star;save();render()})
     el('h3',box,x.title)
     el('p',box,x.feature||x.why)
     tags(box,x.intent)
+    if(last(x))el('small',box,'最近使用　'+last(x))
     const row=el('div',box,undefined,'row')
     button(row,x.clip?'▶ 预览与详情':'查看详情',()=>detail(x),'dark')
     const has=compare.includes(x)
@@ -214,18 +324,64 @@ function combine(selected){
   mode.onchange()
   const fields=[]
   const actions=el('div',modal,undefined,'row')
-  const brief=()=>['创作参考 · 待试验','创作方式　'+(mode.value||'自由探索'),guidance.textContent,...fields.filter(f=>f.s.value).map(f=>f.name+'　'+f.s.value),
-    ...selected.map(x=>x.category+' · '+x.title+' · '+(x.feature||x.why)+' · '+x.risk),'允许调整，先验证焦点、动作与转场。'].join('\n')
-  button(actions,'随机探索',()=>fields.forEach(f=>{if(!f.lock.checked)f.s.selectedIndex=Math.random()<.42?1+Math.floor(Math.random()*(f.s.length-1)):0}))
-  button(actions,'全部自由',()=>{mode.value='自由探索';mode.onchange();fields.forEach(f=>{f.s.value='';f.lock.checked=false})})
+  const brief=()=>['创作参考 · 待试验','创作方式　'+(mode.value||'自由探索'),guidance.textContent,
+    ...fields.filter(f=>f.chosen.size).map(f=>f.name+'　'+[...f.chosen].join(' / ')+(f.lock.checked?'（锁定）':'')),
+    ...selected.map(x=>x.category+' · '+x.title+' · '+(x.feature||x.why)+' · '+x.risk),
+    '允许调整，先验证焦点、动作与转场。'].join('\n')
+  button(actions,'随机探索',()=>fields.forEach(f=>{
+    if(!f.lock.checked){f.chosen.clear();if(Math.random()<.42)f.chosen.add(pick(f.options));f.draw()}
+  }))
+  button(actions,'全部自由',()=>{
+    mode.value='自由探索';mode.onchange()
+    fields.forEach(f=>{f.chosen.clear();f.lock.checked=false;f.draw()})
+  })
   button(actions,'导出创作简报',()=>download('brief.txt',brief()),'dark')
-  for(const [key,v] of Object.entries(T.dimensions)){
-    if(key.endsWith('01'))el('h3',modal,T.systems[key[0]])
-    const row=el('div',modal,undefined,'choice');el('b',row,v.name)
-    const s=select(row,'自由发挥',opts([...v.tags,...items.flatMap(x=>x.dimensions[key]||[])]))
-    s.value=selected.flatMap(x=>x.dimensions[key]||[])[0]||''
-    const label=el('label',row,'锁定 '),lock=el('input',label);lock.type='checkbox'
-    fields.push({name:v.name,s,lock})
+  const categories=new Set(selected.length?selected.map(x=>x.category):[section])
+  const groups=new Map()
+  if([...categories].some(c=>c!=='封面风格'))for(const pair of Object.entries(T.groups))groups.set(...pair)
+  if(categories.has('封面风格')||categories.has('收藏'))groups.set('封面设计',T.coverDimensions)
+  const keys=new Set([...groups.values()].flat())
+  const others=selected.flatMap(x=>Object.keys(x.dimensions)).filter(k=>!keys.has(k))
+  if(others.length)groups.set('补充维度',others)
+  const seen=new Set()
+  for(const [group,codes] of groups){
+    const block=el('details',modal)
+    const summary=el('summary',block,group)
+    const local=[]
+    for(const key of codes){
+      if(seen.has(key))continue
+      seen.add(key)
+      const v=T.dimensions[key]
+      const options=[...new Set([...v.tags,...items.flatMap(x=>x.dimensions[key]||[])])]
+      const chosen=new Set(selected.flatMap(x=>x.dimensions[key]||[]))
+      const row=el('div',block,undefined,'choice');row.dataset.key=key
+      el('b',row,v.name)
+      const controls=el('div',row),list=el('div',controls,undefined,'row')
+      const add=el('input',controls);add.placeholder='自定义标签，回车添加'
+      add.setAttribute('aria-label','添加'+v.name)
+      const label=el('label',row,'锁定 '),lock=el('input',label);lock.type='checkbox'
+      const draw=()=>{
+        list.replaceChildren()
+        for(const tag of options){
+          const b=button(list,tag,()=>{
+            if(chosen.has(tag))chosen.delete(tag);else chosen.add(tag)
+            draw()
+          },chosen.has(tag)?'dark':'')
+          b.setAttribute('aria-pressed',String(chosen.has(tag)))
+        }
+        summary.textContent=group+' · '+local.reduce((n,f)=>n+f.chosen.size,0)+' 项已选'
+      }
+      add.onkeydown=e=>{
+        if(e.key!=='Enter'||e.isComposing||!add.value.trim())return
+        const tag=add.value.trim()
+        if(!options.includes(tag))options.push(tag)
+        chosen.add(tag);add.value='';draw()
+      }
+      const field={name:v.name,options,chosen,lock,draw}
+      local.push(field);fields.push(field);draw()
+      if(chosen.size)block.open=true
+    }
+    if(!local.length)block.remove()
   }
 }
 bar.oninput=render

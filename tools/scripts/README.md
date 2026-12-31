@@ -25,6 +25,8 @@ node tools/scripts/test_production.js
 
 ## [风格画廊](gallery.py)
 
+按[条目模板](../../knowledge/styles/template.md)填写分类。构建时读取样片和四画幅的媒体参数，生成同义词检索索引。更新词典后重新构建。浏览器内的收藏、评价和使用日期只在本机生效。
+
 从仓库根离线运行。空库和文字记录需要 Python 3.9+，含视频或四幅封面时需要 ffprobe，合成测试还需 FFmpeg 和 libx264。检查时只读可信本地媒体。
 
 ~~~sh
