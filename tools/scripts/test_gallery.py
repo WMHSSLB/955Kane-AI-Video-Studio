@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import tempfile
+import subprocess
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -24,7 +25,27 @@ with tempfile.TemporaryDirectory(dir=app.ROOT/"runtime") as td:
     write()
     app.build()
     assert "</script>" not in (app.ROOT/"runtime/styles.local.json").read_text(encoding="utf8")
-    for invalid in [dict(related=["missing"]), dict(image="../outside.png"),
+    def make(filename, dimensions, *options):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        "color=s="+dimensions+":r=10", *options, str(app.ROOT/filename)], check=True)
+        return filename
+
+    covers = {ratio: make(ratio.replace(":", "-")+".png", "x".join(
+        str(int(v)*10) for v in ratio.split(":")), "-frames:v", "1") for ratio in app.RATIOS}
+    write(category="封面风格", covers=covers)
+    assert len(app.collect()["items"][0]["covers"]) == 4
+    clip = make("ten.mp4", "160x90", "-t", "10", "-c:v", "libx264")
+    short = make("short.mp4", "160x90", "-t", "1", "-c:v", "libx264")
+    write(category="视频风格", feature="对照", clip=clip)
+    assert app.collect()["items"][0]["seconds"] == 10
+    write(category="表现手法", clip=short, technique="镜头语言")
+    assert app.collect()["items"][0]["seconds"] == 1
+    for invalid in [dict(category="视频风格", clip=short, feature="对照"),
+                    dict(category="视频风格", clip=clip), dict(category="视频风格", feature="对照"),
+                    dict(category="封面风格", covers={}), dict(category="未知"),
+                    dict(category="封面风格", covers={**covers, "4:3": covers["3:4"]}),
+                    dict(category="封面风格", covers={**covers, "3:4": "../outside.jpg"}),
+                    dict(related=["missing"]), dict(image="../outside.png"),
                     dict(state="已验证"), dict(dimensions={"Z00":["?"]}), dict(id="missing")]:
         write(**invalid)
         try:

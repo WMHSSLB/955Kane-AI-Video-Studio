@@ -25,7 +25,7 @@ node tools/scripts/test_production.js
 
 ## [风格画廊](gallery.py)
 
-从仓库根运行，仅需 Python 3.9+，无需联网或安装依赖。
+从仓库根离线运行。空库和文字记录需要 Python 3.9+，含视频或四幅封面时需要 ffprobe，合成测试还需 FFmpeg 和 libx264。检查时只读可信本地媒体。
 
 ~~~sh
 python -I -B -X utf8 tools/scripts/gallery.py check
