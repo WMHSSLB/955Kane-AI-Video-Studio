@@ -90,6 +90,7 @@ add("tools/scripts/gallery.js","离线画廊对比与创作简报")
 add("tools/scripts/test_gallery.py","隔离验证空库、样例和边界")
 for group in ("series","benchmarks"):
     folder("knowledge/"+group,read("knowledge/"+group+"/README.md").splitlines()[0][2:])
+add("knowledge/gallery.html","下载后双击打开的离线风格画廊")
 add("knowledge/styles/taxonomy.json","风格维度与意图词典")
 add("knowledge/styles/template.md","风格录入模板")
 add("runtime/gallery.html","本地可视化风格画廊","本地")

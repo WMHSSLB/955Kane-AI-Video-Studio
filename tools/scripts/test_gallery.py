@@ -22,8 +22,21 @@ with tempfile.TemporaryDirectory(dir=app.ROOT/"runtime") as td:
                why="大小差异", risk="不可读", method="测试")
     def write(**extra):
         (directory/"style.json").write_text(json.dumps(dict(row, **extra)), encoding="utf8")
+    page = app.STYLES/"README.md"
+    page.write_text("intro"+app.BEGIN+app.END+"tail", encoding="utf8")
     write()
     app.build()
+    app.build(verify=True)
+    portable = app.STYLES.parent/"gallery.html"
+    assert ('"id": "test"' in app.read(portable)) == app.PACKAGE_ENTRIES
+    assert app.read(page).startswith("intro") and app.read(page).endswith("tail")
+    portable.write_text("changed", encoding="utf8")
+    try:
+        app.build(verify=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("stale gallery")
     assert "</script>" not in (app.ROOT/"runtime/styles.local.json").read_text(encoding="utf8")
     def make(filename, dimensions, *options):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",

@@ -39,7 +39,7 @@ python -I -B -X utf8 tools/scripts/gallery.py build
 python -I -B -X utf8 tools/scripts/test_gallery.py
 ~~~
 
-按[模板](../../knowledge/styles/template.md)登记。search 多关键词取交集。build 生成 runtime/gallery.html 和 runtime/styles.local.json，媒体保留相对引用。无案例时仍可通过维度组合生成简报。无效编号、缺资源和关联断链会非零退出，修正后再重建。临时测试覆盖空库、有效记录、越界及无效条目。
+按[模板](../../knowledge/styles/template.md)登记。search 多关键词取交集。build 更新 knowledge/gallery.html、风格说明预览、runtime/gallery.html 和 runtime/styles.local.json。开源仓库内置空白画廊。自己添加条目后，打开 runtime/gallery.html 浏览本机内容。check 核对随库页面是否最新，媒体保留相对引用。无案例时仍可通过维度组合生成简报。无效编号、缺资源和关联断链会非零退出，修正后再重建。临时测试覆盖空库、有效记录、越界及无效条目。
 
 ## 制作复查
 

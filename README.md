@@ -1,5 +1,7 @@
 # 955Kane AI Video Studio · v0.1.0 · 预发布
 
+**[风格库 · GitHub 预览](knowledge/styles/README.md)　｜　[交互画廊](knowledge/gallery.html)**　完整下载后双击 knowledge/gallery.html。空库也能组合创作。
+
 独立使用自己的角色、声音和口播。先查看[本机偏好模板](knowledge/creator.md)，素材按本期放入 projects 下的 input。若要贡献制作方法，请先读[贡献与发布边界](CONTRIBUTING.md)。本仓库以 [MIT 许可证](LICENSE) 发布。用户自备素材和第三方资源按各自授权使用。
 
 **[快速开始：从口播稿到第一版样片](QUICKSTART.md)**　内含可直接复制的制作指令。

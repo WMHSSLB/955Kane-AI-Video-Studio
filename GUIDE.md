@@ -468,6 +468,7 @@ P/review 存抽帧与报告，M/10-review 分列技术结论、导演结论和�
 │   │   └── README.md                                 [提交] 系列档案说明与导航
 │   ├── benchmarks/                                   [提交] 作品校准基准
 │   │   └── README.md                                 [提交] 作品校准基准说明与导航
+│   ├── gallery.html                                  [提交] 下载后双击打开的离线风格画廊
 │   ├── styles/                                       [提交] 风格
 │   │   ├── taxonomy.json                             [提交] 风格维度与意图词典
 │   │   ├── template.md                               [提交] 风格录入模板

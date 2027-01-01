@@ -1,4 +1,4 @@
-"""Index reviewed style entries and build an offline gallery under runtime."""
+"""Index reviewed style entries and build an offline gallery with portable previews."""
 import argparse
 from fractions import Fraction
 from datetime import date
@@ -187,12 +187,65 @@ def collect():
     return {"taxonomy":tax,"items":entries}
 
 
-def build():
-    data = collect()
-    out = ROOT/"runtime"
-    out.mkdir(exist_ok=True)
-    if out.resolve() != out:
-        raise ValueError("输出目录不可重定向")
+# Only the private edition packages reviewed references.
+PACKAGE_ENTRIES = False
+BEGIN = "<!-- gallery:start -->"
+END = "<!-- gallery:end -->"
+
+
+def preview(items):
+    from html import escape
+
+    def label(value):
+        return re.sub(r"([^\w ·，。！？、：“”《》（）…—])", lambda m: f"&#{ord(m[0])};",
+                      " ".join(value.split()))
+
+    rows = [BEGIN, "", "## 风格预览", ""]
+    active = [x for x in items if x["state"] != "已停用"]
+    if not active:
+        rows.extend(["当前为空白库。下载后打开交互画廊，点「组合创作」即可从零搭配风格。",
+                     "按[模板](template.md)添加素材后，在本机重新构建即可预览。", ""])
+    for category in ("视频风格", "封面风格", "表现手法"):
+        group = [x for x in active if x["category"] == category]
+        if not group:
+            continue
+        rows.extend([f"### {category}", ""])
+        for x in group:
+            title = label(x["title"])
+            tags = [x.get("technique"), *x["intent"]]
+            rows.extend([f'**[{title}](entries/{x["id"]}/style.json)**　' +
+                         " · ".join(label(v) for v in tags if v), ""])
+            if "covers" in x:
+                rows.extend([" | ".join(RATIOS), " | ".join(["---"]*4),
+                             " | ".join(f'[![{k}](../{x["covers"][k]})](../{x["covers"][k]})'
+                                        for k in RATIOS), ""])
+            else:
+                link = x.get("clip") or x.get("image")
+                if x.get("image"):
+                    rows.extend([f'[<img src="../{escape(x["image"])}" width="400" alt="{title}">](../{link})', ""])
+                if x.get("clip"):
+                    rows.extend([f'[查看 {x["seconds"]:g} 秒片段](../{link})', ""])
+            rows.extend([label(x.get("feature") or x["why"]), ""])
+    return "\n".join(rows + [END])
+
+
+def bundled(data, html, verify):
+    path = STYLES/"README.md"
+    text = read(path)
+    if text.count(BEGIN) != 1 or text.count(END) != 1 or text.index(BEGIN) > text.index(END):
+        raise ValueError("请检查风格说明中的画廊标记")
+    updated = text.split(BEGIN)[0] + preview(data["items"]) + text.split(END)[1]
+    for target, value in [(STYLES.parent/"gallery.html", html), (path, updated)]:
+        if target.resolve() != target or ROOT not in target.resolve().parents:
+            raise ValueError("画廊输出不可重定向")
+        if verify:
+            if not target.is_file() or read(target) != value:
+                raise ValueError(f"{target.name} 已过期，请运行 gallery.py build")
+        else:
+            target.write_bytes(value.encode("utf8"))
+
+
+def render(data):
     js = read(Path(__file__).with_name("gallery.js"))
     payload = json.dumps(data,ensure_ascii=False).replace("<",r"\u003c")
     html = ('<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
@@ -201,6 +254,20 @@ def build():
             'style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src \'self\' file:; '
             'media-src \'self\' file:"><title>创作参考库 · AI Video Studio</title>'
             '<body><script>const catalog='+payload+';\n'+js+'</script></body></html>')
+    return html, payload
+
+
+def build(verify=False):
+    data = collect()
+    html, payload = render(data)
+    package = data if PACKAGE_ENTRIES else dict(data, items=[])
+    bundled(package, render(package)[0], verify)
+    if verify:
+        return
+    out = ROOT/"runtime"
+    out.mkdir(exist_ok=True)
+    if out.resolve() != out:
+        raise ValueError("输出目录不可重定向")
     (out/"styles.local.json").write_text(payload,encoding="utf8")
     (out/"gallery.html").write_text(html,encoding="utf8")
     print("runtime/gallery.html",len(data["items"]),"条")
@@ -217,6 +284,8 @@ if __name__ == "__main__":
         else:
             data=collect()
             if a.action=="check":
+                package = data if PACKAGE_ENTRIES else dict(data, items=[])
+                bundled(package, render(package)[0], True)
                 print("有效参考",len(data["items"]))
             else:
                 for row in data["items"]:
