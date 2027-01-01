@@ -157,6 +157,8 @@ add("knowledge/creator.local.md","使用者个人偏好","本地")
 add("knowledge/private/","私有风格与经验","本地")
 for k,v in [("styles","风格"),("techniques","制作技巧"),("cases","成功案例"),("failures","失败经验")]:
     folder("knowledge/"+k,v)
+    if k=="techniques":add("knowledge/techniques/contrast.md","视觉表达手法与复测")
+    if k=="failures":add("knowledge/failures/meaning.md","核对语义和画面")
     if k in ("styles","cases"):
         base=f"knowledge/{k}/<名称>/"
         add(base,v+"条目","预留")
