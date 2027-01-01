@@ -22,6 +22,45 @@ def ms(stamp):
     return ((h*60+m)*60+s)*1000+n
 
 
+def planned(script, path, roles):
+    """Validate the line map against the original before excluding screen-only text."""
+    mapping = json.loads(read(roles)) if roles else {}
+    if not isinstance(mapping, dict) or any(
+            not k.strip() or not isinstance(v, str) or not v.strip() or v == "display"
+            for k, v in mapping.items()):
+        raise ValueError("角色映射应为非空名称到配音角色的对象")
+    raw = [s.strip() for s in read(script).splitlines() if s.strip()]
+    rows = json.loads(read(path))
+    if not isinstance(rows, list) or not rows or len(rows) != len(raw):
+        raise ValueError("分行表须与原稿非空行一一对应")
+    dialogue, display = [], []
+    for i, (line, row) in enumerate(zip(raw, rows)):
+        if not isinstance(row, dict) or row.get("id") != i:
+            raise ValueError(f"分行表顺序错误，预期 id {i}")
+        voice = row.get("voice")
+        if not isinstance(voice, str) or not voice.strip():
+            raise ValueError(f"{i} 缺少角色")
+        label = re.match(r"^\*\*([^*：\n（]+)(?:（[^）]*）)?：\*\*\s*", line)
+        screen = re.match(r"^[（(](?:仅展示|输入的内容，不需要生成音频)：[)）]\s*", line)
+        if label and mapping.get(label[1], label[1]) != voice:
+            raise ValueError(f"{i} 原稿标签与配音角色不一致")
+        if bool(screen) != (voice == "display"):
+            raise ValueError(f"{i} 仅展示标记和角色不一致")
+        prefix = screen or label
+        text = line[prefix.end():] if prefix else line
+        if not text or text != row.get("text"):
+            raise ValueError(f"{i} 台词偏离原稿")
+        if screen:
+            if "file" in row or "spoken" in row:
+                raise ValueError(f"{i} 仅展示行带有配音")
+            display.append(i)
+        else:
+            if clean(row.get("spoken", text)) != clean(text):
+                raise ValueError(f"{i} 配音文本偏离原稿")
+            dialogue.append(text)
+    return "".join(dialogue), display
+
+
 def check(a):
     stamp = r"(\d{2,}:\d\d:\d\d,\d{3})"
     cues, errors, warnings = {}, [], []
@@ -46,7 +85,9 @@ def check(a):
         if re.search(r"^[，。！？、；：]", text):
             warnings.append(f"{n} 标点起句")
         prev = end
-    if a.script and clean(read(a.script)) != clean("".join(cues.values())):
+    dialogue, display = (planned(a.script, a.lines, a.roles) if a.lines else
+                         (read(a.script) if a.script else "", []))
+    if a.script and clean(dialogue) != clean("".join(cues.values())):
         errors.append("字幕与同版台词稿不符（忽略标点、大小写与空格）")
     measured = set()
     if a.bounds:
@@ -69,7 +110,7 @@ def check(a):
                 warnings.append(f"{i} 字形垂直偏移")
             if sample.get("clipped") or sample.get("font_loaded") is False:
                 errors.append(f"{i} 裁切或字体未加载")
-    print(json.dumps({"cues": len(cues), "measured": len(measured), "errors": errors,
+    print(json.dumps({"cues": len(cues), "measured": len(measured), "display_ids": display, "errors": errors,
                       "warnings": warnings, "visual_review": "需另看实片"}, ensure_ascii=False))
     return int(bool(errors))
 
@@ -78,15 +119,21 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("srt", type=Path)
     p.add_argument("--script", type=Path)
+    p.add_argument("--lines", type=Path, help="配合 --script 核对逐行角色、朗读与纯展示内容")
     p.add_argument("--bounds", type=Path)
     p.add_argument("--duration-ms", type=int)
     p.add_argument("--gap-ms", type=int, default=1200)
     p.add_argument("--cps", type=int, default=12)
     p.add_argument("--tolerance", type=int, default=3)
+    p.add_argument("--roles", type=Path, help="可选的原稿标签到 voice 的 JSON 对象")
     args = p.parse_args()
+    if args.roles and not args.lines:
+        p.error("--roles 需要 --lines")
+    if args.lines and not args.script:
+        p.error("--lines 需要 --script 原稿")
     if min(args.gap_ms, args.tolerance) < 0 or args.cps < 1 or (args.duration_ms is not None and args.duration_ms < 1):
         p.error("阈值无效")
     try:
         sys.exit(check(args))
-    except (ValueError, KeyError, OSError, TypeError) as exc:
+    except (ValueError, KeyError, OSError, TypeError, AttributeError) as exc:
         p.exit(2, f"字幕检查失败 {exc}\n")

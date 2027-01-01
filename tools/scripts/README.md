@@ -4,6 +4,9 @@
 
 按需使用本地 Node、FFmpeg 和 ffprobe。浏览器渲染还需 playwright-core 和 Chromium，可用 PLAYWRIGHT_MODULE 与 CHROME_BIN 指定本机路径。无需远程服务。以下命令从仓库根执行，输入只用可信本地文件，输出选新目录。
 
+三维功能为可选项。用已安装的 three，或在工程内运行 npm install --prefix runtime/three-test --no-save --ignore-scripts three@0.188.0 后，将 THREE_ROOT 设为 runtime/three-test/node_modules/three 再运行测试。其他工具无需安装 three。
+
+- [desk3d.js](desk3d.js) 按需传入 Three.js 与可选的 RoundedBoxGeometry，不自建渲染器。浏览器用 createDesk3D(THREE, RoundedBoxGeometry)，Node 使用 require 返回的同名工厂。terminal({display}) 接收材质或颜色，返回 root、screen 和机身局部 port。key().press(t) 控制键帽。cable([[0,1,0],[2,2,1],[4,1,0]]) 返回 root、pulse 和 seek(t,reverse)，进度 0 到 1，越界隐藏。添加 root 后统一坐标系再接线。lens(camera,target,yaw,pitch,distance) 使用弧度和 Vector3。场景移除后调用工厂实例的 dispose()，外部材质由调用方管理。用 node tools/scripts/test_desk3d.js 回归，THREE_ROOT 可指向已有 three 包目录。
 - [visual.js](visual.js) 在页面加载后提供 StudioVisual。label(ctx, {text,keyword}, x, y, width, height, style) 按各段真实字形统一基线，x、y 为底板中心。style 可指定 font、size、min、pad、accent、background、stripe。空间不足时拆句。chapters(ctx, names, index, fraction, {x,y,width}) 接收从零开始的章节编号和 0 到 1 的进度。
 - camera(ctx, keys, t, cx, cy) 将长画布焦点移动到画面中心，调用方在场景前后 save 和 restore，字幕单独绘制。关键帧含递增 at、x、y，可选正数 zoom 和弧度 angle。pose(keys,t) 也可计算手部轨迹。hold(ctx, hand, grip, draw) 把道具局部抓握点 grip 对准手部 hand，遮挡、重心和肢体数量仍需逐镜检查。
 - [production.js](production.js) 的 prepare(rows,fps,resolve,out) 接收台词数组、帧率、音频路径解析函数和已有空目录。每条需 text，跨版本建议显式填写稳定 id。speed 为相对原音的倍率（0.5 至 2），pause 为句末秒数。captions 按原音秒数 at 排序。先用 atempo 变速，再实测时长，以累计帧换算采样点。返回的时间轴可写入 JSON 交给 timeline.py check。speech 标记音频区间，未做词级对齐。
@@ -44,6 +47,8 @@ python -I -B -X utf8 tools/scripts/test_gallery.py
 
 ### [视频审片](review_video.py)
 
+加 --watch 生成本地 [原速审片页](watch.html) 与原文件 SHA-256。用支持源编码的浏览器打开输出目录的 watch.html。页面直接读取原文件，保持相对路径和版本不变。先完整播放，再回看和标记时间点，刷新前导出记录。记录按前台、非静音、原速播放分段，不能证明人实际听看或系统有声音。无音轨素材用原扫描模式。修改后新建目录，核对文件哈希，在验收记录里逐项复看修复点和相邻镜头。
+
 ~~~sh
 python -I -B -X utf8 tools/scripts/review_video.py film.mp4 runtime/scan
 python -I -B -X utf8 tools/scripts/review_video.py film.mp4 runtime/hand --frames 90 114 --count 24 --crop 20 40 300 240 --slow 3 --skip-scan
@@ -77,6 +82,8 @@ python -I -B -X utf8 tools/scripts/timeline.py verify . runtime/manifest.local.j
 track 可选，同轨重叠用 overlap_reason 写明。locate 按稳定编号及原段内相对位置列出候选和新版关联项，拆并镜头、非线性变速时人工重对。缺编号、空区间、无效引用或缺文件会报错并非零退出。snapshot 接收根目录、全新清单路径和逐个相对文件名，verify 在恢复位置核对 SHA-256。路径不越出根目录。只检查列出的文件，清单不含文件实体，另做备份。
 
 ### [字幕校验](check_captions.py)
+
+需要同时保留原稿中的说话人和非朗读内容时，可用 --script original.txt --lines lines.json。按非空行从 0 编号，JSON 数组每行包含 id、voice、text，可选 spoken。用 **旁白：** 或 **旁白（疑惑）：** 标注角色，voice 默认匹配标签名，也可加 --roles roles.json 传入 {"旁白":"speaker1"} 等映射。纯画面行以（仅展示：）开头，voice 用 display，不允许附带 file 或 spoken。text 保留去掉标记后的原文。未标注角色的行只校验文字与展示状态。检查文本不能代替核对实际声音与画面。
 
 ~~~sh
 python -I -B -X utf8 tools/scripts/check_captions.py film.srt --script dialogue.txt --duration-ms 5000 --bounds bounds.json

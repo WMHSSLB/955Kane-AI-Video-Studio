@@ -1,5 +1,8 @@
 """Create offline review evidence. Frame ranges are zero-based and half-open."""
 import argparse
+import hashlib
+import os
+from urllib.parse import quote
 import json
 import math
 import re
@@ -47,6 +50,24 @@ def decoded_hash(src, start, end):
     return hashes
 
 
+def watch_page(video, out, tracks):
+    if not tracks:
+        raise ValueError("原速带声审片需要音轨")
+    digest = hashlib.sha256()
+    with video.open('rb') as stream:
+        for block in iter(lambda: stream.read(1048576), b''):
+            digest.update(block)
+    try:
+        href = quote(Path(os.path.relpath(video.resolve(), out.resolve())).as_posix())
+    except ValueError:  # Windows 跨盘
+        href = video.resolve().as_uri()
+    media = dict(name=video.name, sha256=digest.hexdigest(), href=href, audio=tracks)
+    template = Path(__file__).with_name("watch.html").read_text(encoding="utf8")
+    encoded = json.dumps(media, ensure_ascii=False).replace("<", r"\u003c")
+    (out/"watch.html").write_text(template.replace("__MEDIA__", encoded), encoding="utf8")
+    return media["sha256"]
+
+
 def review(a):
     v, rate, data = probe(a.video)
     audio = [s for s in data["streams"] if s["codec_type"] == "audio"]
@@ -71,6 +92,8 @@ def review(a):
     a.out.mkdir(parents=True, exist_ok=False)
     src = str(a.video.resolve())
     ff = ["ffmpeg", "-nostdin", "-n", "-hide_banner", "-nostats", "-xerror", "-i", src]
+    if a.watch:
+        meta["sha256"] = watch_page(a.video, a.out, len(audio))
     if not a.skip_scan:
         af = ["-map", "0:a:0", "-af", "ebur128=peak=true:framelog=verbose"] if audio else []
         _, log = run(*ff, "-map", "0:v:0", *af, "-vf",
@@ -125,7 +148,10 @@ if __name__ == "__main__":
     p.add_argument("--compare-only", action="store_true", help="跳过扫描和预览")
     p.add_argument("--expect-same", action="store_true")
     p.add_argument("--skip-scan", action="store_true")
+    p.add_argument("--watch", action="store_true", help="生成引用整片原文件的本地带声审片页")
     args = p.parse_args()
+    if args.watch and args.compare_only:
+        p.error("--watch 不与 --compare-only 同用")
     if args.compare_only:
         args.skip_scan = True
         if not args.compare or args.crop:

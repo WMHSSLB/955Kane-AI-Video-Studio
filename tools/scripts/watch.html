@@ -1,0 +1,69 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工作台 · 原速审片</title>
+<style>
+body{background:#101721;color:#e5f1ff;max-width:1160px;margin:2vh auto;padding:0 3%;font:16px/1.55 system-ui}
+header,form,footer{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}
+strong{font-size:21px}small{color:#a4bfd7}video{width:100%;max-height:65vh;background:black}
+button,input{font:inherit;background:#243549;color:white;border:1px solid #416182;border-radius:6px;padding:6px 12px}
+button{cursor:pointer}input{flex:1;min-width:160px}output{color:#ffda78}
+#save{background:#8ce1c6;color:#101721;margin-left:auto}li{padding:5px;overflow-wrap:anywhere}
+</style>
+<header><strong>原速审片</strong> <small id="file"></small><button id="save">导出本次记录</button></header>
+<video id="screen" playsinline controls preload="metadata"></video>
+<footer><button id="restart">从头原速播放</button><button id="slow">回看前 2 秒 · 半速</button><button id="normal">恢复原速</button><output id="state">尚未播放</output></footer>
+<form><input required maxlength="600" placeholder="记下分心、看不懂或需返工的位置" aria-label="镜头问题"><button>标记待修</button></form>
+<ol></ol>
+<small>记录可见、未静音、正常速度的播放区间。暂停、跳播、变速和切到后台会中断连续记录。系统音量和观看者注意力无法检测。播放记录不代表已看完或已通过。换版后重新审看。</small>
+<script>
+const meta=__MEDIA__;
+const el=s=>document.querySelector(s), v=el('video'), state=el('output');
+el('#file').textContent=meta.name+' · '+meta.sha256.slice(0,12);
+let playing=false, active=null, segments=[], issues=[], events=[];
+const stamp=x=>x.toFixed(3);
+function eligible(){return playing && !document.hidden && !v.seeking && v.playbackRate===1 && !v.muted && v.volume>0 && meta.audio>0}
+function show(){
+ let longest=segments.reduce((n,[a,b])=>Math.max(n,b-a),0);
+ state.textContent=stamp(v.currentTime)+' 秒 · 最长连续播放 '+stamp(longest)+' 秒 · 待修 '+issues.length+' 处';
+}
+function stop(reason){
+ if(active)events.push([reason,active[1]]);
+ active=null;show()
+}
+function sample(){
+ if(!eligible()){stop('excluded');return}
+ if(!active){active=[v.currentTime,v.currentTime];segments.push(active)}
+ active[1]=v.currentTime;show()
+}
+v.onplaying=()=>{playing=true;sample()};
+v.ontimeupdate=sample;
+for(const k of ['pause','waiting','seeking','ended','error'])v.addEventListener(k,()=>{
+ if(k==='pause' && v.ended && active && !v.seeking)active[1]=v.currentTime;
+ playing=false;stop(k);
+ if(k==='error')state.textContent='播放失败，请核对本地媒体文件和浏览器解码能力'
+});
+v.onseeked=()=>{playing=!v.paused && v.readyState>=3;sample()};
+for(const k of ['volumechange','ratechange'])v.addEventListener(k,sample);
+document.addEventListener('visibilitychange',sample);
+el('#restart').onclick=()=>{stop('restart');playing=false;v.currentTime=0;v.muted=false;v.volume=1;v.playbackRate=1;v.play()};
+el('#slow').onclick=()=>{v.playbackRate=.5;v.currentTime=Math.max(0,v.currentTime-2);v.play()};
+el('#normal').onclick=()=>{v.playbackRate=1;v.play()};
+el('form').onsubmit=e=>{
+ e.preventDefault();const input=el('input'), note=input.value.trim();
+ if(!note)return;
+ const at=v.currentTime;v.pause();issues.push({at,note});
+ const li=document.createElement('li'),b=document.createElement('button');
+ b.textContent=stamp(at)+' 秒';b.onclick=()=>{v.currentTime=Math.max(0,at-1);v.play()};
+ li.append(b,' '+note);el('ol').append(li);input.value='';show()
+};
+function record(){
+ return {media:meta,seconds:v.duration,segments,events,issues,
+ dropped:v.getVideoPlaybackQuality?.().droppedVideoFrames??null,director:'未判定'}
+}
+el('#save').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(record(),null,2)],{type:'application/json'}));
+ a.download='watch-'+meta.sha256.slice(0,12)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+};
+v.src=meta.href;
+</script></html>
