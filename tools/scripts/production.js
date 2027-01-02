@@ -7,6 +7,59 @@ function range(value,min,max){
   if(!Number.isFinite(value)||value<min||value>max)throw Error('参数越界 '+value)
   return value
 }
+// Trusted scene code only. Strict *block* declarations reject accidental overrides.
+// Each call has its own lexical scope. Export only intentional window properties.
+function sceneSource(...parts){
+  const code='(()=>{"use strict";{\n'+parts.join('\n;\n')+'\n}})();'
+  new (require('node:vm').Script)(code,{filename:'scene.js'})
+  return code
+}
+
+function libraryReader(root){
+  const base=fs.realpathSync(root), used=Object.create(null)
+  function file(name){
+    if(!name || name.split(/[\\/]/).some(s=>!s||s==='.'||s==='..') || /[:\\]/.test(name))throw Error('素材路径无效 '+name)
+    const src=path.resolve(base,name)
+    if(!src.startsWith(base+path.sep)||fs.realpathSync(src)!==src)throw Error('素材越界或链接 '+name)
+    return src
+  }
+  function read(name){
+    const data=fs.readFileSync(file(name)), digest=hash(data), key='library/'+name
+    if(used[key] && used[key]!==digest)throw Error('制作中素材发生变化 '+name)
+    used[key]=digest
+    return data
+  }
+  let entries
+  function catalog(){
+    return entries??=Object.entries(JSON.parse(read('catalog.json')))
+  }
+  function byId(id){
+    const hits=catalog().filter(([,r])=>r.id===id)
+    if(hits.length!==1)throw Error('素材编号缺失或重复 '+id)
+    return hits[0][0]
+  }
+  function sequence(name){
+    const frames=catalog().map(([,r])=>r).filter(r=>name && r.sequence===name).sort((a,b)=>a.step-b.step)
+    if(!frames.length || frames.some((r,i)=>r.step!==i+1 || r.steps!==frames.length))throw Error('动作帧不完整 '+name)
+    return frames.map(r=>r.id)
+  }
+  function save(target){
+    fs.writeFileSync(target,JSON.stringify(used,null,2),{flag:'wx'})
+  }
+  return {read,byId,sequence,save,file(name){read(name);return file(name)}}
+}
+
+// Use post-tempo, pre-mix dialogue. No music or effects in the envelope.
+function speechLevels(file,frames,fps){
+  const pcm=exec('ffmpeg',['-v','error','-nostdin','-i',file,'-ac','1','-ar','48000','-f','s16le','-'],
+    {maxBuffer:Math.ceil(frames*96000/fps)+65536})
+  return Array.from({length:frames},(_,i)=>{
+    const a=Math.round(i*48000/fps), b=Math.min(pcm.length/2,Math.round((i+1)*48000/fps))
+    let energy=0
+    for(let j=a;j<b;j++)energy+=(pcm.readInt16LE(2*j)/32768)**2
+    return Math.round(1000*Math.sqrt(energy/Math.max(1,b-a)))/1000
+  })
+}
 function prepare(rows,fps,resolve,out){
   range(fps,1,240)
   const ids=new Set(), items=[], shots=[]
@@ -31,7 +84,9 @@ function prepare(rows,fps,resolve,out){
     const captions=(row.captions||[]).map(c=>({...c,at:c.at/speed}))
     if(captions.some((c,j)=>!c.text||!Number.isFinite(c.at)||c.at<=0||c.at>=seconds||
         (j && c.at<=captions[j-1].at)))throw Error('字幕时间无效 '+id)
-    shots.push({...row,id,start,frames,captions,speed,pause})
+    const shot={...row,id,start,frames,captions,speed,pause}
+    if(row.lips)shot.levels=speechLevels(path.join(out,i+'.wav'),frames,fps)
+    shots.push(shot)
     items.push({id,kind:'shot',track:'picture',start,end:total,links:['speech:'+id]},
       {id:'speech:'+id,kind:'speech',track:'dialogue',start,end:Math.min(total,start+Math.ceil(seconds*fps))})
   }
@@ -67,4 +122,4 @@ async function renderShot(file,inputs,previous,render){
   fs.writeFileSync(file+'.json',JSON.stringify({key,sha256}),{flag:'wx'})
   return 'rendered'
 }
-module.exports={prepare,mix,renderShot,hash}
+module.exports={sceneSource,libraryReader,prepare,mix,renderShot,hash}

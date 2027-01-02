@@ -13,6 +13,7 @@
 !/tools/guides/
 /config/local.json
 *.local.*
+/library/*.json
 /library/*/*
 !/library/*/README.md
 /references/*

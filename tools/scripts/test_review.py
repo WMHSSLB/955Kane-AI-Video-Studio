@@ -80,6 +80,27 @@ class Review(unittest.TestCase):
         self.write("s", "1\n00:00:00,000 --> 00:00:01,000\nAPI 完成 完成")
         self.call(*args, code=1)
 
+    def test_dependencies(self):
+        import hashlib
+        from shutil import copyfile
+        script = self.root/"tools/scripts/verify_pack.py"
+        script.parent.mkdir(parents=True)
+        copyfile(HERE/"verify_pack.py",script)
+        (self.root/"library").mkdir()
+        sha = hashlib.sha256(b"ok").hexdigest()
+        self.write("library/a.png","ok")
+        self.write("library/catalog.json",{"a.png":{"sha256":sha,"bytes":2,"id":"a"}})
+        self.write("used",{"library/a.png":sha})
+        args = (str(script.with_suffix("")),"--dependencies","used")
+        self.assertEqual(json.loads(self.call(*args))["files"][0]["git"],"unknown")
+        self.call(*args,"--require-tracked",code=1)
+        self.write("library/a.png","changed")
+        self.call(*args,code=1)
+        self.write("used",[{"path":"library/b.png","sha256":sha}])
+        self.assertEqual(len(json.loads(self.call(*args,code=1))["files"][0]["errors"]),2)
+        self.write("used",{"library/../x":sha})
+        self.call(*args,code=1)
+
     def test_versions(self):
         row = dict(kind="shot", id="a", start=0, end=30, track="main")
         doc = dict(fps="30000/1001", total=60, items=[row])
@@ -125,6 +146,22 @@ class Review(unittest.TestCase):
         self.call(*args, "bad", "--frames", "0", "51", code=2)
         self.call(*args, "same", "--compare-only", "--compare", "black.mp4", "--expect-same")
         self.call(*args, "changed", "--compare-only", "--compare", "white.mp4", "--expect-same", code=1)
+        plan = {"shots": [{"id":"screen", "frames":[1,10], "region":[2,3,89,81], "old_start":0}]}
+        self.write("plan",plan)
+        rule = ("--compare-only","--compare","看 #1.mp4","--protect","plan")
+        self.call("review_video","white.mp4","match",*rule)
+        plan["audio"] = True
+        self.write("plan",plan)
+        self.call("review_video","white.mp4","mute",*rule,code=1)
+        self.call("review_video","看 #1.mp4","sound",*rule)
+        plan["shots"][0]["max_rmse"] = 3
+        self.write("plan",plan)
+        info = json.loads(self.call(*args,"diff",*rule,code=1))
+        self.assertEqual(info["protection"]["shots"]["screen"]["failed"],9)
+        self.assertTrue((self.root/"diff/pair-1.png").exists())
+        plan["shots"][0]["old_start"] = 49
+        self.write("plan",plan)
+        self.call(*args,"outside",*rule,code=2)
 
 
 if __name__ == "__main__":

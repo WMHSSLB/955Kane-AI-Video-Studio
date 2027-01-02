@@ -26,6 +26,27 @@ node tools/scripts/test_production.js
 
 [制作回归测试](test_production.js) 使用临时合成素材，覆盖变速、缓存损坏、混音、镜头、抓握、字形和封面。
 
+### 可选的场景、表演与封面工具
+
+- 用 production.js 的 sceneSource(...parts) 包装可信脚本。每次调用生成独立词法作用域，共用一个作用域时重复声明函数会报错。显式导出不同的入口，另查全局属性冲突。此功能不能运行不可信代码。
+- prepare 的镜头设置 lips 为 true，返回变速后、混乐前的每帧干声 RMS 数组 levels。用 StudioVisual.speech(levels,i,fps,{quiet:0.01,loud:0.12,blinks:[0.6]}) 获取 energy 和 blink。按音量调阈值，眨眼按秒单独触发。开合仅作近似，无法推断音素。
+- StudioVisual.cueAt(cues,t) 取当前完整状态，提示按 at 递增，首条之前返回 undefined。可给每位演员单独排说话和反应。travel(keys,t,{stride:160,steps:6,rest:0}) 沿 pose 的路径按路程选择动作帧 step，停止时取 rest。横移自动转向，停步可传 face 为 1 或 -1。键上的 jump 和 listen 分别控制到下一键的跳跃高度和侧倾弧度。
+- carton(ctx,{x,y,width,angle,open},draw) 从底边中心定位可开合道具。open 取 0 到 1，内容回调 draw(ctx,open) 在前后壁之间绘制。按接触点、遮挡和释放时机复看。
+- label 的 accent、stripe、outline 与 chapters 的 active、inactive、fill 可按项目配色。covers.js 指定 style 为 comic 时加入放射背景与标题底板。可传 backdrop 本地图片，layouts 可按画幅调 center、titleCenter（比例坐标）、scale、angle（弧度）和 opacity。省略 style 保留原排版。
+
+### 本地素材索引与恢复
+
+需要检索时，在本机 library/catalog.json 用相对 library 的路径作键，每条记录填写唯一 id、sha256、bytes，可选 tags 数组和 usage。连续动作填写相同 sequence、总数 steps 和从 1 开始的 step。先用 timeline.py snapshot 计算源件哈希并核实来源。空白工作区不需要创建索引。
+
+production.js 的 libraryReader(库目录) 提供 byId 取相对路径、sequence 取有序编号、read 读字节、file 取已核对路径、save 写入新的依赖文件。covers.js 可用 @ 加自定义编号取图，此时自动输出 dependencies.json。库外文件需另行记录。
+
+~~~sh
+python -I -B -X utf8 tools/scripts/verify_pack.py --find 转身
+python -I -B -X utf8 tools/scripts/verify_pack.py --dependencies runtime/posters/dependencies.json --report runtime/check.json
+~~~
+
+依赖文件以 library/ 开头的仓库相对路径映射到 SHA-256，也支持含 path 和 sha256 的记录数组。缺件、未登记、哈希不一致返回 1。报告含使用限制和 Git 状态。--require-tracked 适用于另有受控版本库的环境，跟踪状态无法确认也会失败。个人索引、原件和报告都留在本地。
+
 ## [风格画廊](gallery.py)
 
 按[条目模板](../../knowledge/styles/template.md)填写分类。构建时读取样片和四画幅的媒体参数，生成同义词检索索引。更新词典后重新构建。浏览器内的收藏、评价和使用日期只在本机生效。
@@ -58,6 +79,25 @@ python -I -B -X utf8 tools/scripts/review_video.py film.mp4 runtime/prefix --com
 每次使用新目录。默认扫描第一路视频及首条音轨，输出 scan.log 和 report.json，记录黑场、冻结和响度。静音片没有响度。标记是待复查线索。指定帧区间会附带 sheet.png、抽样帧号和无声 motion.mp4。裁切单位为源像素，顺序为左、上、宽、高，使用未旋转横竖正向的素材。抽样最多 120 张，长段分批。慢放按帧重排，变帧率素材请另核时间戳。
 
 比较同尺寸同帧率的指定区间或等长整片。逐帧解码为 RGB24 比较，重编码可能产生像素差，不能据此推断内容、音轨或时间戳相同。--expect-same 发现差异返回 1。参数、解码或写入失败返回 2，保留现场，排查后换目录重试。缺最终报告时视为不完整。退出 0 表示命令完成，仍需观看。
+
+#### 只保护指定镜头或图层区域
+
+~~~sh
+python -I -B -X utf8 tools/scripts/review_video.py new.mp4 runtime/check --compare old.mp4 --compare-only --protect rules.json
+~~~
+
+rules.json 示例仅适用于对应尺寸和时间轴。假设有一段 1280×720 的视频，顶部 60 行允许改色，分别检查主体和道具局部。另行检查换色是否正确。
+
+~~~json
+{"audio":true,"shots":[
+  {"id":"body","frames":[0,60],"region":[0,60,1280,660],"max_rmse":5},
+  {"id":"prop","frames":[20,40],"old_start":20,"region":[320,180,240,160],"max_rmse":6}
+]}
+~~~
+
+frames 是新版从零开始、含首不含尾的区间，old_start 默认为同一位置。region 为 x、y、宽、高，省略表示整帧。省略 max_rmse 或设为 0 时严格比较解码 RGB；正值按 8 位 RGB 每帧均方根误差判断，FFmpeg 的均方误差统计保留两位小数。先做同源重编码对照再定阈值，不能把示例数字套到新项目。恒定帧率、同速、同尺寸且事件已对齐时使用。变速先用 locate 找事件，再分段复看。不要跨不同节奏硬比帧。
+
+audio 默认关闭。开启时核对全部音轨的编码包内容哈希、格式、声道、采样率、起点和时长，缺音轨也失败。它不检查逐包时间戳和实际口型。report.json 记录基准、峰值、失败帧数及首批异常。pair-N.png 左旧右新，自上而下为峰值和区间内相邻帧。超限或音轨不符返回 1，参数或解码错误返回 2。
 
 ### [时间轴与恢复](timeline.py)
 

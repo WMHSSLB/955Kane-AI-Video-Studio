@@ -211,7 +211,9 @@ function media(p,x,full){
     return
   }
   if(x.clip&&(full||x.category==='视频风格'||!x.image)){
-    const v=el('video',p,undefined,'media');v.src=x.clip;v.controls=true;v.muted=x.category!=='视频风格'||!!p.closest('.pair');v.playsInline=true;v.preload='metadata'
+    const v=el('video',p,undefined,'media');v.src=x.clip;v.controls=true
+    const listen=x.category==='视频风格'||(full && x.technique==='声音设计')
+    v.muted=!listen||!!p.closest('.pair');v.playsInline=true;v.preload='metadata'
     v.onplay=()=>{if(!v.closest('.pair'))document.querySelectorAll('video').forEach(other=>{if(other!==v)other.pause()})}
     if(x.image)v.poster=x.image
   }else if(x.image){
