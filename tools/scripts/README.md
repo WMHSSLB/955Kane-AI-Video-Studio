@@ -165,3 +165,22 @@ python -I -B -X utf8 tools/scripts/build_guide.py --check
 ~~~
 
 [工具中心](../README.md)
+
+## 镜头核对与声音回归
+
+[shot_review.py](shot_review.py) 使用 Python 3.9+ 标准库。视频功能需 FFmpeg、ffprobe。输入只用可信本地文件。运行目录为仓库根，输出目录必须尚不存在。
+
+~~~sh
+python -I -B -X utf8 tools/scripts/shot_review.py sources shots.json
+python -I -B -X utf8 tools/scripts/shot_review.py boards current.mp4 windows.json runtime/detail --before previous.mp4
+python -I -B -X utf8 tools/scripts/shot_review.py replace current.mp4 mix.wav runtime/replaced --ceiling -1
+python -I -B -X utf8 tools/scripts/check_captions.py film.srt --cue-plan planned.json --rendered drawn.json
+~~~
+
+- shots.json 示例为 `{"shots":[{"id":"s1","entry":"scene.js","required":["speaker"],"roles":{"speaker":"pose.png"},"files":{"scene.js":"摘要一","pose.png":"摘要二"}}]}`。每项摘要替换为已审原件 SHA-256 小写十六进制。路径相对清单目录，逐镜列出入口、素材和版本相关文件。只核对所列内容，不执行源码或自动找替补。verify_pack.py 的依赖报告另列 summary 状态计数和 same_content 重复路径。已登记与已跟踪可以重合，本地跟踪不能证明已推送。
+- windows.json 示例为 `{"windows":[{"id":"grip","frames":[8,24],"crop":[0,40,160,120],"to":[100,60]}]}`。适用于有帧数的恒帧率正向视频。源像素左、上、宽、高，左闭右开，一次最多 120 帧。可省略 to 固定裁框，或线性移动到末帧左上角。可批量重叠取窗。表格行优先，格内左旧右新，省略 --before 则只看本版。结合 report.json 核帧号。全帧保护仍用 review_video.py。
+- replace 用新混音换首条视频的声音，仅保留一视频一音频。检查视频包与时间戳，实测 AAC 真峰值。适合同起点短片，以 1 ms 能量包络在每秒内搜索正负 80 ms，超过 3 ms 或无可比窗口返回非零。静音、周期性强、素材明显变化或相似度低的区间列为待听，不能据此证明逐样本同步。另查外挂字幕和完整听感。错误时保留现场，未通过的 preview.mp4 不作交付。
+- planned.json 是独立计划数组，如 `[{"id":1,"text":"光线","startMs":0,"endMs":1000,"keyword":"光","accent":"gold"}]`。不强调用 null。每条定稿取一次 StudioVisual.label 的 style.record 回调，把含 id、text、keyword、accent 的对象按字幕顺序保存为 drawn.json。此项核对绘制参数，另查实际颜色和强调的语义。StudioVisual.packaging 分别传 subtitle、progress、cover 三个对象。covers.js 支持 packaging.cover，单画幅 layouts 优先。
+- StudioVisual.plant(ctx,contact,anchor,draw) 以每张姿势图中的 anchor 对齐世界坐标 contact。两者需 x、y，contact 可有 angle、zoom 及 face（1 或 -1）。脚落地期间固定 contact，换支撑脚才更新。三维工厂的 dispenser().seek(feed,turn) 可控出纸和旋钮，进度 0–1。counter(count,columns).set(n) 显示 n 个计数块，tiles 内的按键可独立 press。cable().connect(false) 隐藏连接，再接通后调用 seek 复位脉冲。
+- production.js 的 mix 增加可选第 5 参数，例如 `{file:"actions.wav",gain:1,duckVoice:true,master:1,events:[{start:1,end:1.4,gain:1.3}]}`。音效轨从零开始，时间单位秒，事件有序不重叠，增益是线性倍率。建议把渐变写在原轨内。原第 4 参数控制配乐避让。两轨用法不变。
+- 回归命令为 `python -I -B -X utf8 tools/scripts/test_shots.py -v` 和 `node tools/scripts/test_performance.js`。使用合成素材，三维测试需显式设置 THREE_ROOT 指向已安装的 three 包。

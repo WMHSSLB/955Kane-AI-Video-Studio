@@ -64,6 +64,7 @@ def planned(script, path, roles):
 def check(a):
     stamp = r"(\d{2,}:\d\d:\d\d,\d{3})"
     cues, errors, warnings = {}, [], []
+    times = {}
     prev = 0
     for block in re.split(r"\n[ \t]*\n+", read(a.srt)):
         lines = block.splitlines()
@@ -76,6 +77,7 @@ def check(a):
         start, end = map(ms, match.groups())
         text = "".join(lines[2:]).strip()
         cues[n] = text
+        times[n] = (start,end)
         if not text or start < prev or start >= end or (a.duration_ms and end > a.duration_ms):
             errors.append(f"{n} 空白、重叠、逆序或越界")
         if start-prev > a.gap_ms:
@@ -89,6 +91,22 @@ def check(a):
                          (read(a.script) if a.script else "", []))
     if a.script and clean(dialogue) != clean("".join(cues.values())):
         errors.append("字幕与同版台词稿不符（忽略标点、大小写与空格）")
+    if a.cue_plan:
+        expected = json.loads(read(a.cue_plan))
+        drawn = json.loads(read(a.rendered))
+        if len(expected) != len(cues) or len(drawn) != len(cues):
+            errors.append("计划、实绘记录和字幕条数不符")
+        for i, plan, actual in zip(cues, expected, drawn):
+            if (plan["id"] != i or actual["id"] != i or plan["text"] != cues[i]
+                    or (plan["startMs"],plan["endMs"]) != times[i]):
+                errors.append(f"{i} 字幕与计划不符")
+            key = plan["keyword"]
+            if key is not None and (not isinstance(key,str) or not key.strip() or key not in cues[i]):
+                errors.append(f"{i} 无效强调词")
+            if actual["text"] != cues[i] or actual["keyword"] != key:
+                errors.append(f"{i} 实绘文字或强调词偏离计划")
+            if key is not None and actual["accent"] != plan["accent"]:
+                errors.append(f"{i} 实绘强调色偏离计划")
     measured = set()
     if a.bounds:
         for sample in json.loads(read(a.bounds)):
@@ -126,7 +144,11 @@ if __name__ == "__main__":
     p.add_argument("--cps", type=int, default=12)
     p.add_argument("--tolerance", type=int, default=3)
     p.add_argument("--roles", type=Path, help="可选的原稿标签到 voice 的 JSON 对象")
+    p.add_argument("--cue-plan", type=Path, help="独立确认的逐句样式表")
+    p.add_argument("--rendered", type=Path, help="实绘回调记录")
     args = p.parse_args()
+    if bool(args.cue_plan) != bool(args.rendered):
+        p.error("--cue-plan 需配合 --rendered")
     if args.roles and not args.lines:
         p.error("--roles 需要 --lines")
     if args.lines and not args.script:

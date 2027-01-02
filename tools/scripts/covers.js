@@ -38,7 +38,7 @@ async function covers(config,out){
         const canvas=document.createElement('canvas')
         canvas.width=w;canvas.height=h
         const ctx=canvas.getContext('2d'), vertical=w<h
-        const opts={...spec,...spec.layouts?.[name]}
+        const opts={...spec,...StudioVisual.packaging(spec.packaging).cover,...spec.layouts?.[name]}
         const lines=opts.lines
         if(!Array.isArray(lines)||lines.length<1||lines.length>3)throw Error('标题需要一至三行')
         const gradient=ctx.createLinearGradient(0,0,w,h)

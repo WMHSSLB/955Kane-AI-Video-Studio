@@ -80,6 +80,9 @@ add("tools/scripts/review_video.py","媒体扫描、慢放、分区逐帧比较�
 add("tools/scripts/timeline.py","时间轴检查、跨版定位与恢复清单")
 add("tools/scripts/check_captions.py","校验 SRT、同版台词及可选渲染边界")
 add("tools/scripts/test_review.py","使用合成素材独立复测审片工具")
+add("tools/scripts/shot_review.py","核对指定镜头源件、移动局部与换轨结果")
+add("tools/scripts/test_shots.py","以合成样例验证缺件、字幕、局部与声音")
+add("tools/scripts/test_performance.js","核验支撑点、调色、动作道具与三轨混音")
 
 add("tools/scripts/visual.js","字形测量、章节、运镜、动作、口播与道具")
 add("tools/scripts/production.js","场景隔离、素材依赖、变速、时间轴、混音与镜头缓存")

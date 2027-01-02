@@ -95,7 +95,21 @@ def audit(args):
             problems.append("无法确认 Git 跟踪")
         records.append(dict(path=n,id=ref.get("id"),expected=expected,sha256=digest,git=status,
                             usage=ref.get("usage","用途未声明，请核对授权"),errors=problems))
-    result=dict(files=records,failed=sum(bool(r["errors"]) for r in records))
+    groups = {}
+    for name, item in catalog.items():
+        groups.setdefault(item["sha256"],set()).add(BASE+name)
+    for item in records:
+        if item["sha256"]:
+            groups.setdefault(item["sha256"],set()).add(item["path"])
+    duplicates = {r["path"]: sorted(groups[r["sha256"]]-{r["path"]})
+                  for r in records if r["sha256"] and len(groups[r["sha256"]])>1}
+    summary = dict(unreadable=sum(r["sha256"] is None for r in records),
+                   local_only=sum(r["sha256"] is not None and r["git"] in ("ignored","untracked") for r in records),
+                   registered=sum(r["path"][len(BASE):] in catalog for r in records),
+                   tracked=sum(r["git"]=="tracked" for r in records),
+                   unverified=sum(r["git"]=="unknown" for r in records))
+    result=dict(files=records,failed=sum(bool(r["errors"]) for r in records),
+                summary=summary, same_content=duplicates)
     text=json.dumps(result,ensure_ascii=False,indent=2)
     if args.report:
         with args.report.open("x",encoding="utf8") as out:
@@ -103,6 +117,7 @@ def audit(args):
         for r in records:
             if r["errors"]:
                 print(r["path"],*r["errors"])
+        print("状态计数",summary,"同内容路径数",len(duplicates))
         print(len(records),"项，失败",result["failed"],"未确认跟踪",sum(r["git"]!="tracked" for r in records))
     else:
         print(text)

@@ -40,6 +40,7 @@ globalThis.StudioVisual = (() => {
           ctx.fillText(s,left,baseline)
           left+=metrics[i].width
         })
+        if(style.record)style.record({id:cue.id,text,keyword:parts[1]||null,accent:parts[1]?accent:null})
         return {size:px,baseline,top:baseline-top,bottom:baseline+bottom,width:w}
       }
       throw Error('文字超出安全区，请拆句或重新排版')
@@ -181,5 +182,22 @@ globalThis.StudioVisual = (() => {
     return {...p,y:p.y-lift,angle:p.angle+listen,face,lift,moving,
       step:moving?Math.floor(distance/stride*steps)%steps:rest}
   }
-  return {label,chapters,pose,camera,hold,carton,cueAt,speech,travel}
+  // Anchor each pose to the same contact point, even with different crop origins.
+  function plant(ctx,contact,anchor,draw){
+    const {x,y,angle=0,zoom=1,face=1}=contact
+    if(![x,y,angle,zoom,anchor.x,anchor.y].every(Number.isFinite)||zoom<=0||![1,-1].includes(face))
+      throw Error('检查支撑点和朝向')
+    ctx.save()
+    try{
+      ctx.translate(x,y)
+      ctx.rotate(angle)
+      ctx.scale(zoom*face,zoom)
+      ctx.translate(-anchor.x,-anchor.y)
+      draw(ctx)
+    }finally{ctx.restore()}
+  }
+  function packaging({subtitle={},progress={},cover={}}={}){
+    return {subtitle:{...subtitle},progress:{...progress},cover:{...cover}}
+  }
+  return {plant,packaging,label,chapters,pose,camera,hold,carton,cueAt,speech,travel}
 })()

@@ -37,7 +37,10 @@ function createDesk3D(T, RoundedBoxGeometry) {
       pulse.visible=t>=0 && t<=1
       if(pulse.visible)curve.getPointAt(reverse?1-t:t,pulse.position)
     }
-    return {root,pulse,seek}
+    return {root,pulse,seek,connect(enabled){
+      root.visible=!!enabled
+      if(!enabled)pulse.visible=false
+    }}
   }
   function key(color=0xffbe35) {
     const root=new T.Group()
@@ -50,7 +53,46 @@ function createDesk3D(T, RoundedBoxGeometry) {
     camera.position.set(Math.sin(yaw)*arm,Math.sin(pitch)*distance,Math.cos(yaw)*arm).add(target)
     camera.lookAt(target)
   }
-  return {block,terminal,cable,key,lens,dispose(){for(const r of own)r.dispose();own.clear()}}
+  // Positive Y is up. Keep the lower edge of the sheet in the slot.
+  function dispenser({body=0x295770,paper=0xfffbe9}={}){
+    const root=new T.Group()
+    block(root,[0,.7,0],[3,1.4,1.4],body,.16)
+    block(root,[0,1.4,.1],[2.2,.05,.18],0x111722)
+    const sheet=part(root,new T.PlaneGeometry(1.96,2),paper,0,1.4,.1)
+    const dial=new T.Group()
+    root.add(dial)
+    dial.position.set(0,.68,.74)
+    const wheel=part(dial,new T.CylinderGeometry(.38,.38,.22,32),0xffc548,0,0,0)
+    wheel.rotation.x=Math.PI/2
+    block(dial,[0,.21,.12],[.05,.24,.05],0x111722)
+    function seek(feed,turn){
+      if(![feed,turn].every(Number.isFinite))throw Error('无效出纸或旋钮进度')
+      const q=Math.max(0,Math.min(1,feed))
+      sheet.visible=q>0
+      sheet.scale.y=q
+      sheet.position.y=1.4+q
+      dial.rotation.z=(.5-Math.max(0,Math.min(1,turn)))*Math.PI*1.5
+    }
+    seek(0,.5)
+    return {root,sheet,dial,seek}
+  }
+  function counter(count,columns=8){
+    if(!Number.isInteger(count)||count<1||count>500||!Number.isInteger(columns)||columns<1)
+      throw Error('检查数量与列数')
+    const root=new T.Group()
+    const tiles=Array.from({length:count},(_,i)=>{
+      const cell=key()
+      cell.root.position.set((i%columns)*1.12,0,Math.floor(i/columns)*1.12)
+      root.add(cell.root)
+      return cell
+    })
+    function set(value){
+      if(!Number.isInteger(value)||value<0||value>count)throw Error('数量越界')
+      tiles.forEach((cell,i)=>{cell.root.visible=i<value})
+    }
+    return {root,tiles,set}
+  }
+  return {block,terminal,cable,key,lens,dispenser,counter,dispose(){for(const r of own)r.dispose();own.clear()}}
 }
 if(typeof module!=='undefined')module.exports=createDesk3D
 else globalThis.createDesk3D=createDesk3D

@@ -93,12 +93,37 @@ function prepare(rows,fps,resolve,out){
   if(!total||new Set(items.map(x=>x.id)).size!==items.length)throw Error('空时间轴或编号冲突')
   return {shots,items,total,fps}
 }
-function mix(out,music,level=0.085,duck=false){
+function mix(out,music,level=0.085,duck=false,effects=null){
   range(level,0,1)
   const inputs=[]
   for(const ext of ['mp4','wav']){
     const list=path.join(out,ext+'.txt')
     inputs.push('-f','concat','-i',list)
+  }
+  if(effects){
+    const {file,gain=1,events=[],duckVoice=true,master=1}=effects
+    if(!file||!Array.isArray(events))throw Error('需要独立音效轨和事件列表')
+    range(gain,0,8);range(master,0,4)
+    let end=0
+    const automation=events.map(event=>{
+      const a=range(event.start,end,86400),b=range(event.end,a,86400)
+      if(a===b)throw Error('事件时长为零')
+      end=b
+      return 'if(gte(t,'+a+')*lt(t,'+b+'),'+range(event.gain,0,8)+',1)'
+    })
+    const fx=[gain,...automation].join('*')
+    const graph=[
+      '[1:a]aresample=48000,asplit=3[voice][mk][fk]',
+      '[2:a]aresample=48000,volume='+level+'[bed]',
+      "[3:a]aresample=48000,asetnsamples=n=240:p=0,volume='"+fx+"':eval=frame[fx]",
+      duck?'[bed][mk]sidechaincompress=threshold=0.03:ratio=4:attack=15:release=280[m]':'[mk]anullsink;[bed]anull[m]',
+      duckVoice?'[fx][fk]sidechaincompress=threshold=0.055:ratio=3:attack=5:release=120[s]':'[fk]anullsink;[fx]anull[s]',
+      '[voice][m][s]amix=inputs=3:duration=first:normalize=0:dropout_transition=0,volume='+master+
+        ',alimiter=limit=0.84:level=false:latency=true[a]'
+    ].join(';')
+    ff(...inputs,'-stream_loop','-1','-i',music,'-i',file,'-filter_complex',graph,
+      '-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','-b:a','192k','-movflags','+faststart',path.join(out,'film.mp4'))
+    return
   }
   let graph='[2:a]volume='+level+'[bed];'
   graph+=duck?'[1:a]asplit[voice][key];[bed][key]sidechaincompress=threshold=0.03:ratio=4:attack=15:release=280[m];[voice][m]':'[1:a][bed]'
