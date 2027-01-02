@@ -26,7 +26,7 @@ class Shots(unittest.TestCase):
 
     def tool(self, code, name, *args):
         p = sp.run([sys.executable,"-I","-B","-X","utf8",HERE/name,*args], capture_output=True)
-        self.assertEqual(code,p.returncode, p.stderr[-400:])
+        self.assertEqual(code,p.returncode, p.stderr.decode("utf8","replace"))
 
     def test_locked(self):
         sha = hashlib.sha256(b"pose").hexdigest()
@@ -42,6 +42,65 @@ class Shots(unittest.TestCase):
         (self.d/"cast").write_bytes(b"other")
         with self.assertRaises(ValueError):
             SHOT["sources"](p)
+
+    def test_independent_events(self):
+        files = {}
+        for name in ("main.js","guest.png","screen.js","clock.json"):
+            (self.d/name).write_bytes(name.encode())
+            files[name] = hashlib.sha256(name.encode()).hexdigest()
+        shot = dict(id="desk",frames=[0,30],entry="main.js",files=files,
+                    required=["guest"],roles={"guest":"guest.png"})
+        event = dict(id="choose",shot="desk",frames=[5,14],focus=10,role="guest",
+                     source="guest.png",sha256=files["guest.png"],check="谁打开抽屉？")
+        spec = self.save("cue",dict(events=[event]))
+        for change in (dict(roles={"guest":"screen.js"}), dict(roles={"guest":"clock.json"}),
+                       dict(roles={}, required=[]), dict(frames=[0,1]), dict(frames=[5,5])):
+            f = self.save("render",dict(shots=[{**shot, **change}]))
+            with self.assertRaises(ValueError):
+                SHOT["sources"](f,spec)
+        f = self.save("render",dict(shots=[shot]))
+        self.tool(0,"shot_review.py","sources",f,"--expect",spec)
+        self.tool(1,"shot_review.py","sources",f,"--expect",
+                  self.save("bad",dict(events=[dict(event,sha256="stale")])))
+        video = self.d/"clip.mp4"
+        SHOT["ff"]("-f","lavfi","-i","testsrc2=s=128x96:r=30:d=1","-c:v","libx264",video)
+        # A captioned detail shot may have no actor requirement.
+        detail = dict(id="read",shot="desk",frames=[29,30],crop=[0,0,80,40],check="有效时间还剩多久？")
+        valid = self.save("actions",dict(events=[event,detail]))
+        self.tool(0,"shot_review.py","evidence",video,f,valid,self.d/"review")
+        out = SHOT["read"](self.d/"review/report.json")
+        self.assertEqual([r["sampled"] for r in out["events"]],[[5,10,13],[29]])
+        self.assertEqual(SHOT["probe"](self.d/"review/event-002.png")["height"],488)
+        detail["crop"][0] = 52
+        self.tool(1,"shot_review.py","evidence",video,f,
+                  self.save("invalid",dict(events=[detail])),self.d/"bad-out")
+
+    def test_protected_sound(self):
+        ff = SHOT["ff"]
+        def make(name,fx="anull",hz=48000):
+            target=self.d/(name+".mov")
+            ff("-f","lavfi","-i","color=c=white:s=96x64:r=25:d=2","-f","lavfi","-i",
+               f"sine=frequency=221:sample_rate={hz}:duration=2","-af",fx,
+               "-c:v","libx264","-c:a","pcm_s16le",target)
+            return target
+        old = make("base")
+        rule = dict(id="keep",frames=[0,25],audio=True)
+        plan = self.save("rules",dict(shots=[rule]))
+        def check(path,tag,code):
+            self.tool(code,"review_video.py",path,self.d/tag,"--compare",old,
+                      "--compare-only","--protect",plan)
+        check(make("tail","volume=0:enable='gte(t,1.1)'"),"ok",0)
+        check(make("head","volume=0:enable='lt(t,0.3)'"),"changed",1)
+        check(make("other",hz=44100),"sr",1)
+        check(make("short","atrim=end=0.5"),"short-audio",2)
+        check(make("late","asetpts=PTS+0.08/TB"),"late-audio",2)
+        rule.update(old_start=0,frames=[5,30])
+        self.save("rules",dict(shots=[rule]))
+        check(make("shift","adelay=200:all=1"),"moved",0)
+        check(old,"misaligned",1)
+        rule.update(frames=[10,20])
+        self.save("rules",dict(shots=[rule]))
+        check(make("shift44","adelay=400:all=1",44100),"diff-rate",1)
 
     def test_render(self):
         srt = self.d/"demo.srt"

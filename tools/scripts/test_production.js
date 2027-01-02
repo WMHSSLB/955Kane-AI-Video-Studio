@@ -88,6 +88,22 @@ async function run(){
   fs.writeFileSync(file('comic.json'),JSON.stringify({image:'art.png',backdrop:'art.png',style:'comic',lines:['One','Two']}))
   await covers(file('comic.json'),file('comic'))
   assert.notDeepEqual(fs.readFileSync(file('covers/3x4.png')),fs.readFileSync(file('comic/3x4.png')))
+  const post={title:'Which value changed?',description:'Compare the records.',topics:['#cache']}
+  const layout={style:'poster',lines:['Cache invalidation','Is the price current?'],badge:'Example',
+    keyword:'price',format:'jpg',preview:true,post,layouts:{'9x16':{rays:false,lines:['Cache','Is it current?']}}}
+  const spec=o=>{fs.writeFileSync(file('poster.json'),JSON.stringify({...layout,...o}));return file('poster.json')}
+  await covers(spec({}),file('poster'))
+  assert.equal(fs.readFileSync(file('poster/post.txt'),'utf8'),[post.title,post.description,post.topics[0]].join('\n\n')+'\n')
+  assert.equal(probe(file('poster/preview.png'))[0].width,1040)
+  for(const name of ['4x3','3x4','9x16','16x9']){
+    const [w,h]=name.split('x').map(Number)
+    const [s]=probe(file('poster/'+name+'.jpg'))
+    assert.equal(s.width*h,s.height*w)
+    assert.equal(s.codec_name,'mjpeg')
+  }
+  await assert.rejects(covers(spec({post:{...post,maxTitle:5}}),file('badTitle')),/标题超长/)
+  await assert.rejects(covers(spec({image:'art.png',scale:4}),file('overflow')),/越界/)
+  await covers(spec({image:'art.png',post:null}),file('artwork'))
   console.log('制作组件与四画幅测试通过')
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>fs.rmSync(dir,{recursive:true,force:true}))

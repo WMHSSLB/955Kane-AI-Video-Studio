@@ -166,6 +166,47 @@ python -I -B -X utf8 tools/scripts/build_guide.py --check
 
 [工具中心](../README.md)
 
+## 从台本到复看图
+
+在原镜头清单的目标行加入 `"frames":[0,60]`，源文件路径与摘要见下文。预期单独取自已定台本，不从制作清单自动生成。下例用 speaker 指向 pose.png，第二个事件只查数字。帧号从零开始，区间为左闭右开。
+
+~~~json
+{"events":[
+  {"id":"choose","shot":"s1","frames":[4,28],"focus":19,"role":"speaker","source":"pose.png","check":"谁决定刷新？"},
+  {"id":"price","shot":"s1","frames":[32,60],"crop":[16,28,240,96],"check":"刷新前后价格与单位是否完整？"}
+]}
+~~~
+
+~~~sh
+python -I -B -X utf8 tools/scripts/shot_review.py sources shots.json --expect expected.json
+python -I -B -X utf8 tools/scripts/shot_review.py evidence current.mp4 shots.json expected.json runtime/events
+~~~
+
+- sources 默认只检查清单声明和已有帧区间的基本格式。指定 --expect 再查事件归属、范围及指定的必需角色和来源，可加 sha256 锁版本。尽量指定角色独有的文件。共用索引只能锁定索引。纯旁白或只看信息牌时可同时略去 role 和 source。
+- evidence 用同样的检查，要求已知帧数的恒帧率正向视频。每项输出一张首、重点、末帧图，重点默认中间，帧号去重。可选 crop 是左、上、宽、高，另列放大图。report.json 保存帧号和问题。输出目录须全新。越界、错配或缺件报错。是否实际露脸、动作自然、数字正确须人工回看。需要逐帧追踪时用下文 boards。
+
+## 保留局部声音
+
+review_video.py 的 --protect 规则可写为 `{"shots":[{"id":"intro","frames":[0,50],"audio":true}]}`。镜头内的 audio 只检查该区间所有音轨，源片起点默认同帧，可用 old_start 移动。顶层 audio 仍按整轨压缩内容和元数据比较。两种检查可以同时启用。
+
+逐镜声音按视频起点和帧率映射到最近的采样边界，用原始时间戳检查覆盖与连续性，逐轨核对采样率、声道布局、数量和解码浮点 PCM 摘要。适用于同一恒定帧率、时间戳精度足够、无重采样的片段。重编码、变速、时间戳粗糙或不同声道布局可能不匹配，需另做事件核对和听验。报告中画面 failed 不含音频，核对 audio.passed 和总 passed。退出码 1 代表不匹配，2 代表配置或解码检查未完成。
+
+## 可选封面与本地文案
+
+沿用 covers.js 的命令、字体和 layouts。下面是一个独立试排，未指定 image 时 poster 使用文字构图。可加入本地主画，或指定 backdrop。标题按画幅重排，主画越界或字放不下时调整 center、titleCenter、scale、titleWidth 或文案。标题带与主画仍需目视检查。badge 为可选短标，accent 独立于字幕，rays 设为 false 可关闭放射线。
+
+~~~json
+{"style":"poster","badge":"网络基础","lines":["缓存","为什么还是旧价格？"],"keyword":"旧价格","accent":"#ffcf48","format":"jpg","preview":true,
+ "layouts":{"9x16":{"angle":0,"rays":false}},
+ "post":{"title":"刷新了，价格怎么没变？","maxTitle":24,"description":"看两次请求分别取了哪一份记录。","topics":["#缓存","#网络基础"]}}
+~~~
+
+默认输出 PNG。preview 额外写入 preview.png，post 将审核过的标题、简介和话题排成 post.txt，maxTitle 按 Unicode 码点计数。均为可选项。手动核对发布平台口径，未联网发布。旧版布局继续可用。
+
+三维道具沿用 desk3d.js。counter 可传第三个参数作为逐格工厂，例如 `api.counter(6,3,i=>api.flip(makeOld(i),makeNew(i)))`。两面传入独立未挂载的 Three.js 对象，由调用方管理材质和几何体。单格调用 `tiles[i].seek(t)`，进度 0 至 1，侧面过半切换，可倒放。set 控制显示格数。接触点、间距和边缘需实拍验证。
+
+回归测试见 test_shots.py、test_production.js 和 test_performance.js。三维测试需设置 THREE_ROOT 到已安装的 three 包目录。
+
 ## 镜头核对与声音回归
 
 [shot_review.py](shot_review.py) 使用 Python 3.9+ 标准库。视频功能需 FFmpeg、ffprobe。输入只用可信本地文件。运行目录为仓库根，输出目录必须尚不存在。

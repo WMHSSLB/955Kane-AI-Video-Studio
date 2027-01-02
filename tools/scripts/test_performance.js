@@ -32,6 +32,19 @@ async function main(){
     const c=a.counter(10,3);c.set(4)
     assert.equal(c.tiles.filter(v=>v.root.visible).length,4)
     assert.throws(()=>c.set(11))
+    const objects=Array.from({length:6},()=>new T.Group())
+    const grid=a.counter(3,2,i=>a.flip(objects[2*i],objects[2*i+1]))
+    const cell=grid.tiles[2]
+    assert.equal(cell.root.position.z,1.12)
+    assert.throws(()=>a.flip(objects[0],objects[1]))
+    for(const t of [1,.75,0,.5,0,1]){
+      cell.seek(t)
+      assert.equal(objects[4].parent.visible,t<.5)
+      assert.equal(objects[5].parent.visible,t>=.5)
+      assert.equal(objects[0].parent.visible,true)
+    }
+    assert.throws(()=>cell.seek(NaN))
+    grid.set(2);assert(!cell.root.visible)
     const line=a.cable([[0,0,0],[1,1,0]])
     line.connect(false);assert(!line.root.visible)
     line.connect(true);line.seek(.5);assert(line.pulse.visible)

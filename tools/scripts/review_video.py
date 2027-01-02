@@ -62,6 +62,39 @@ def sound_hashes(path, data):
     return tracks
 
 
+def audio_window(path, data, rate, first, last):
+    """Strict comparison on the video clock. Reject gaps instead of padding silence."""
+    video = next(s for s in data["streams"] if s["codec_type"] == "video")
+    origin = Fraction(video["start_pts"]) * Fraction(video["time_base"])
+    tracks = []
+    for s in data["streams"]:
+        if s["codec_type"] != "audio":
+            continue
+        hz = int(s["sample_rate"])
+        begin, end = (round((origin + Fraction(i, rate)) * hz) for i in (first, last))
+        if end <= begin:
+            raise ValueError("保护区间小于一个采样")
+        if "duration_ts" in s and "start_pts" in s:
+            stop = (s["start_pts"] + s["duration_ts"]) * Fraction(s["time_base"])
+            if round(stop * hz) < end:
+                raise ValueError("保护区间超过音轨时长")
+        # Keep the original PTS. A delayed track must not silently slide to zero.
+        filt = f"asettb=1/{hz},atrim=start_pts={begin}:end_pts={end},ashowinfo"
+        digest, log = run("ffmpeg", "-v", "info", "-nostdin", "-nostats", "-xerror",
+                          "-copyts", "-i", str(path.resolve()), "-map", f"0:{s['index']}",
+                          "-af", filt, "-c:a", "pcm_f32le", "-f", "hash", "-hash", "sha256", "-")
+        cursor = begin
+        for pts, length in re.findall(r"Parsed_ashowinfo[^\n]*?\bpts:(-?\d+).*?\bnb_samples:(\d+)", log):
+            if int(pts) != cursor:
+                raise ValueError(f"保护音轨 {s['index']} 采样不连续，预期 {cursor}，得到 {pts}")
+            cursor += int(length)
+        if cursor != end:
+            raise ValueError(f"保护音轨 {s['index']} 未完整解码，预期 {end}，得到 {cursor}")
+        tracks.append(dict(rate=hz, channels=s["channels"], layout=s.get("channel_layout"),
+                           samples=end-begin, pcm=digest.decode().strip()))
+    return tracks
+
+
 def protect(a, v, original, data):
     plan = json.loads(a.protect.read_text(encoding="utf-8-sig"))
     if (not isinstance(plan, dict) or set(plan)-{"shots", "audio"} or
@@ -77,7 +110,7 @@ def protect(a, v, original, data):
     ff = ["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-i", str(a.compare.resolve()),
           "-i", str(a.video.resolve()), "-an", "-filter_complex"]
     for number, rule in enumerate(plan["shots"], 1):
-        if not isinstance(rule, dict) or set(rule)-{"id","frames","old_start","region","max_rmse"}:
+        if not isinstance(rule, dict) or set(rule)-{"id","frames","old_start","region","max_rmse","audio"}:
             raise ValueError("未知镜头字段")
         uid = rule["id"]
         if not isinstance(uid, str) or not uid.strip() or uid in results:
@@ -91,6 +124,8 @@ def protect(a, v, original, data):
                 x+w > v["width"] or y+h > v["height"] or
                 type(limit) not in (int,float) or not 0 <= limit < 255):
             raise ValueError("镜头范围或容差无效 "+uid)
+        if type(rule.get("audio", False)) is not bool:
+            raise ValueError("镜头 audio 需要布尔值")
         n = end-start
         crop = f",crop={w}:{h}:{x}:{y}:exact=1"
         def inputs(offset, length):
@@ -121,6 +156,18 @@ def protect(a, v, original, data):
                             peak_rmse=round(errors[peak],4), peak_frame=start+peak,
                             failed=len(failed), first_failures=[start+i for i in failed[:20]],
                             pair=image, pair_frames=[start+lo,start+hi])
+        if rule.get("audio"):
+            rate = Fraction(v["r_frame_rate"])
+            ref = next(s for s in original["streams"] if s["codec_type"] == "video")
+            if any(Fraction(track[key]) != rate for track in (v, ref)
+                   for key in ("avg_frame_rate", "r_frame_rate")):
+                raise ValueError("按帧保护音频需要一致的恒定帧率")
+            before = audio_window(a.compare, original, rate, old, old+n)
+            after = audio_window(a.video, data, rate, start, end)
+            same = bool(before) and before == after
+            results[uid]["audio"] = dict(reference=before, candidate=after, passed=same)
+            if not same:
+                report["passed"] = False
         if failed:
             report["passed"] = False
     return report

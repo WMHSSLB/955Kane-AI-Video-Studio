@@ -24,7 +24,40 @@ def require(value, reason):
         raise ValueError(reason)
 
 
-def sources(plan):
+def frame_range(pair):
+    require(isinstance(pair, list) and len(pair)==2 and all(type(i) is int for i in pair)
+            and 0 <= pair[0] < pair[1], "需有效的左闭右开帧区间")
+    return pair
+
+
+def expectations(rows, spec):
+    """Check an independent storyboard, never infer intent from the render list."""
+    by_id = {row["id"]:row for row in rows}
+    events = spec["events"]
+    require(isinstance(events,list) and events, "缺少复看事件")
+    seen = set()
+    for event in events:
+        require(isinstance(event,dict) and not set(event)-{
+            "id","shot","frames","role","source","sha256","check","crop","focus"}, "未知复看字段")
+        name = event["id"]
+        require(isinstance(name,str) and name.strip() and name not in seen, "缺失或重复事件编号")
+        seen.add(name)
+        require(isinstance(event["check"],str) and event["check"].strip(), f"{name} 缺少复看问题")
+        row = by_id[event["shot"]]
+        start, end = frame_range(row["frames"])
+        a,b = frame_range(event["frames"])
+        focus = event.get("focus", (a+b-1)//2)
+        require(type(focus) is int and start<=a<=focus<b<=end, f"{name} 复看事件在镜头外")
+        if any(k in event for k in ("role","source","sha256")):
+            role, src = event["role"], event["source"]
+            require(role in row.get("required",[]) and row["roles"].get(role)==src and src in row["files"],
+                    f"{name} 出演依赖不符 {role}")
+            if "sha256" in event:
+                require(row["files"][src]==event["sha256"], f"{name} 出演版本不符")
+    return events
+
+
+def sources(plan, expected=None):
     """References use exact relative paths. No alternate scene selection."""
     root = plan.resolve().parent
     seen = set()
@@ -34,16 +67,21 @@ def sources(plan):
         name = row["id"]
         require(name and name not in seen, "缺少或重复镜头编号")
         seen.add(name)
+        if "frames" in row:
+            frame_range(row["frames"])
         files = row["files"]
         require(files and row["entry"] in files, f"{name} 未锁定入口")
         for role in row.get("required", []):
             require(row["roles"].get(role) in files, f"{name} 缺少角色 {role}")
-        for rel, expected in files.items():
+        for rel, digest in files.items():
             f = (root / rel).resolve()
             require(root in f.parents and not Path(rel).is_absolute(), "路径越界")
-            require(f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == expected,
+            require(f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == digest,
                     f"{name} 缺件或摘要不符 {rel}")
-    return {"checked": len(rows), "scope": "inputs"}
+    result = {"checked": len(rows), "scope": "inputs"}
+    if expected:
+        result["expected_events"] = len(expectations(rows, read(expected)))
+    return result
 
 
 def probe(f):
@@ -93,6 +131,48 @@ def boards(video, plan, folder, before):
         report.append(dict(row, columns=cols, order="before,after" if before else "single"))
     require(report, "未提供动作窗口")
     return {"windows":report, "fps":str(fps), "review":"需人工复核动作和相邻切点"}
+
+
+def evidence(video, plan, expected, folder):
+    result = sources(plan, expected)
+    events = read(expected)["events"]
+    info = probe(video)
+    width,height,fps = geometry(info)
+    count = int(info["nb_frames"])
+    require(fps>0 and Fraction(info["r_frame_rate"])==fps, "仅支持恒帧率正向成片")
+    for event in events:
+        require(event["frames"][1]<=count, "事件超过成片长度")
+        if "crop" in event:
+            x,y,w,h = event["crop"]
+            require(all(type(i) is int for i in (x,y,w,h)) and min(x,y)>=0 and min(w,h)>1
+                    and x+w<=width and y+h<=height, "复看区域超出画面")
+    folder.mkdir(parents=True, exist_ok=False)
+    results = []
+    for number, event in enumerate(events,1):
+        a,b = event["frames"]
+        ids = sorted({a,event.get("focus",(a+b-1)//2),b-1})
+        pick = "+".join(f"eq(n,{i})" for i in ids)
+        tile = f"tile={len(ids)}x1:nb_frames={len(ids)}:padding=2"
+        def row(label, size):
+            w,h = size
+            return (f"[{label}]scale={w}:{h}:force_original_aspect_ratio=decrease,"
+                    f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,{tile}")
+        graph = f"[0:v:0]select='{pick}',"
+        if "crop" in event:
+            x,y,w,h = event["crop"]
+            crop = f"{w}:{h}:{x}:{y}"
+            graph += (f"split[full][src];[src]crop={crop}:exact=1[detail];"
+                      +row("full",(440,272))+"[top];"+row("detail",(440,216))
+                      +"[bottom];[top][bottom]vstack=shortest=1[out]")
+        else:
+            graph += "null[full];"+row("full",(440,272))+"[out]"
+        target = folder/f"event-{number:03}.png"
+        ff("-xerror","-noautorotate","-i",video,"-filter_complex",graph,
+           "-map","[out]","-frames:v","1",target)
+        require(target.is_file() and target.stat().st_size, "抽帧失败")
+        results.append(dict(event, sampled=ids, sheet=target.name))
+    return dict(result, events=results, fps=str(fps), video=video.name,
+                review="待人工复看角色、动作、数字及前后镜头。图中左至右为抽样帧，下排为可选裁框。")
 
 
 def measure(f):
@@ -165,7 +245,12 @@ def replace(video, track, folder, ceiling):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cmd = parser.add_subparsers(dest="mode", required=True)
-    cmd.add_parser("sources").add_argument("plan",type=Path)
+    source = cmd.add_parser("sources")
+    source.add_argument("plan",type=Path)
+    source.add_argument("--expect",type=Path,help="独立台本事件清单")
+    ev = cmd.add_parser("evidence",help="按台本核对输入并输出成片复看图")
+    for name in ("video","plan","expect","out"):
+        ev.add_argument(name,type=Path)
     for mode in ("boards","replace"):
         p = cmd.add_parser(mode)
         p.add_argument("video",type=Path)
@@ -177,9 +262,11 @@ def main():
             p.add_argument("--ceiling",type=float,default=-1)
     a=parser.parse_args()
     if a.mode=="sources":
-        print(json.dumps(sources(a.plan)))
+        print(json.dumps(sources(a.plan,a.expect)))
         return 0
-    if a.mode=="boards":
+    if a.mode=="evidence":
+        result=evidence(a.video,a.plan,a.expect,a.out)
+    elif a.mode=="boards":
         result=boards(a.video,a.input,a.out,a.before)
     else:
         result=replace(a.video,a.input,a.out,a.ceiling)

@@ -76,12 +76,28 @@ function createDesk3D(T, RoundedBoxGeometry) {
     seek(0,.5)
     return {root,sheet,dial,seek}
   }
-  function counter(count,columns=8){
+  // Each face keeps its own transform. The caller owns its materials and geometry.
+  function flip(front,back){
+    if(!front?.isObject3D||!back?.isObject3D||front===back||front.parent||back.parent)
+      throw Error('翻面需要两个独立且未挂载的对象')
+    const root=new T.Group(),pivot=new T.Group()
+    const a=new T.Group(),b=new T.Group()
+    root.add(pivot);pivot.add(a,b);a.add(front);b.add(back);b.rotation.y=Math.PI
+    function seek(t){
+      if(!Number.isFinite(t)||t<0||t>1)throw Error('检查翻面进度')
+      pivot.rotation.y=t*Math.PI
+      a.visible=t<.5;b.visible=!a.visible
+    }
+    seek(0)
+    return {root,seek}
+  }
+  function counter(count,columns=8,makeCell=()=>key()){
     if(!Number.isInteger(count)||count<1||count>500||!Number.isInteger(columns)||columns<1)
       throw Error('检查数量与列数')
     const root=new T.Group()
     const tiles=Array.from({length:count},(_,i)=>{
-      const cell=key()
+      const cell=makeCell(i)
+      if(!cell?.root?.isObject3D||cell.root.parent)throw Error("计数格需要独立根对象")
       cell.root.position.set((i%columns)*1.12,0,Math.floor(i/columns)*1.12)
       root.add(cell.root)
       return cell
@@ -92,7 +108,7 @@ function createDesk3D(T, RoundedBoxGeometry) {
     }
     return {root,tiles,set}
   }
-  return {block,terminal,cable,key,lens,dispenser,counter,dispose(){for(const r of own)r.dispose();own.clear()}}
+  return {block,terminal,cable,key,lens,dispenser,counter,flip,dispose(){for(const r of own)r.dispose();own.clear()}}
 }
 if(typeof module!=='undefined')module.exports=createDesk3D
 else globalThis.createDesk3D=createDesk3D
